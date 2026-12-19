@@ -1,6 +1,12 @@
-import { useState, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import Swal from "sweetalert2";
+import { useEffect, useMemo, useState } from "react";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import toast from "react-hot-toast";
+import { FiRefreshCw, FiAlertTriangle, FiFilter } from "react-icons/fi";
 import useAxiosPublic from "../../../hooks/useAxiosPublic";
 import useAxiosSecure from "../../../hooks/useAxiosSecure";
 import LoadingSpinner from "../../../components/spinner/LoadingSpinner";
@@ -8,35 +14,48 @@ import { Pagination } from "../../../components/pagination/Pagination";
 import SectionTitle from "../../../components/sectionTitle/SectionTitle";
 import ProductTable from "./ProductTable";
 import EditProductModal from "../../../components/modal/EditProductModal";
+import {
+  CATEGORY_OPTIONS,
+  ORIGIN_OPTIONS,
+  UNIT_OPTIONS,
+} from "../../../utils/productOptions";
 
-// ---- Filter options ----
-const CATEGORY_OPTIONS = [
+const CATEGORY_FILTER_OPTIONS = [
   { value: "", label: "সব ক্যাটাগরি" },
-  { value: "rice", label: "চাল" },
-  { value: "oil", label: "তেল" },
-  { value: "spice", label: "মশলা" },
-  { value: "honey", label: "মধু" },
-  { value: "sugar", label: "চিনি" },
-  { value: "dal", label: "ডাল" },
-  { value: "tea", label: "চা পাতা" },
-  { value: "snacks", label: "স্ন্যাকস/অন্যান্য" },
-  { value: "pantry", label: "প্যান্ট্রি" },
+  ...CATEGORY_OPTIONS,
 ];
 
-const ORIGIN_OPTIONS = [
-  "",
-  "দিনাজপুর",
-  "নাটোর",
-  "রাজবাড়ী",
-  "চুয়াডাঙ্গা",
-  "ফটিকছড়ি",
-  "সুন্দরবন",
-  "লোকাল বাজার",
-  "রাজশাহী",
-  "চট্টগ্রাম",
+const SORT_OPTIONS = [
+  { value: "newest", label: "নতুন আগে" },
+  { value: "asc", label: "দাম কম → বেশি" },
+  { value: "des", label: "দাম বেশি → কম" },
 ];
 
-const UNIT_OPTIONS = ["", "গ্রাম", "কেজি", "লিটার", "পিস", "বস্তা"];
+const STATUS_OPTIONS = [
+  { value: "", label: "সব স্ট্যাটাস" },
+  { value: "active", label: "সক্রিয়" },
+  { value: "draft", label: "খসড়া" },
+];
+
+const FEATURED_OPTIONS = [
+  { value: "", label: "সব পণ্য" },
+  { value: "true", label: "ফিচার্ড" },
+  { value: "false", label: "ফিচার্ড নয়" },
+];
+
+const PAGE_SIZE_OPTIONS = [10, 20, 30, 50, 100];
+
+const EMPTY_FILTERS = {
+  search: "",
+  category: "",
+  origin: "",
+  unit: "",
+  status: "",
+  featured: "",
+  sort: "newest",
+  minPrice: "",
+  maxPrice: "",
+};
 
 const ManageProducts = () => {
   const axiosPublic = useAxiosPublic();
@@ -44,26 +63,15 @@ const ManageProducts = () => {
   const queryClient = useQueryClient();
 
   // Live filters
-  const [filters, setFilters] = useState({
-    search: "",
-    category: "",
-    origin: "",
-    unit: "",
-    status: "",
-    featured: "",
-    sort: "newest",
-    minPrice: "",
-    maxPrice: "",
-  });
+  const [filters, setFilters] = useState({ ...EMPTY_FILTERS });
+  const [filterError, setFilterError] = useState("");
 
   // Applied params (for query)
   const [applied, setApplied] = useState({
-    ...filters,
+    ...EMPTY_FILTERS,
     page: 1,
     limit: 10,
   });
-
-  const [pageSize, setPageSize] = useState(10);
 
   // Edit modal state
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -96,110 +104,93 @@ const ManageProducts = () => {
     return p;
   }, [applied]);
 
-  // Query products — include params in key for correct caching
-  const { data, isLoading } = useQuery({
+  // Query products
+  const {
+    data,
+    isLoading,
+    isFetching,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["products-admin", params],
     queryFn: async () => {
       const { data } = await axiosPublic.get("/products", { params });
       return data; // { total, page, limit, pages, items }
     },
-    keepPreviousData: true,
+    placeholderData: keepPreviousData,
     staleTime: 0,
+    retry: 1,
   });
-
-  // --- Delete mutation (optimistic) ---
-  const deleteMutation = useMutation({
-    mutationFn: (id) => axiosSecure.delete(`/product/${id}`),
-    onMutate: async (id) => {
-      // cancel outgoing fetches for this list
-      await queryClient.cancelQueries({ queryKey: ["products-admin", params] });
-      // snapshot previous
-      const prev = queryClient.getQueryData(["products-admin", params]);
-
-      // optimistic remove
-      queryClient.setQueryData(["products-admin", params], (old) => {
-        if (!old) return old;
-        const nextItems = (old.items || []).filter((p) => p._id !== id);
-        const nextTotal = Math.max(0, (old.total || 0) - 1);
-        return { ...old, items: nextItems, total: nextTotal };
-      });
-
-      return { prev };
-    },
-    onError: (_err, _id, ctx) => {
-      // rollback
-      if (ctx?.prev) {
-        queryClient.setQueryData(["products-admin", params], ctx.prev);
-      }
-    },
-    onSettled: () => {
-      // revalidate from server
-      queryClient.invalidateQueries({ queryKey: ["products-admin", params] });
-    },
-  });
-
-  // Delete with confirm (returns a Promise so table can show per-row loading)
-  const handleCustomDelete = (id) =>
-    new Promise((resolve, reject) => {
-      Swal.fire({
-        title: "Are you sure?",
-        text: "You won't be able to revert this!",
-        icon: "warning",
-        showCancelButton: true,
-        confirmButtonColor: "#3085d6",
-        cancelButtonColor: "#d33",
-        confirmButtonText: "Yes, delete it!",
-      }).then((result) => {
-        if (!result.isConfirmed) return reject(new Error("cancelled"));
-        deleteMutation
-          .mutateAsync(id)
-          .then(() => {
-            Swal.fire({
-              title: "Deleted!",
-              text: "Product has been deleted.",
-              icon: "success",
-            });
-            resolve();
-          })
-          .catch(() => {
-            Swal.fire({
-              title: "Failed!",
-              text: "Delete failed. Try again.",
-              icon: "error",
-            });
-            reject(new Error("failed"));
-          });
-      });
-    });
 
   const items = data?.items || [];
   const total = data?.total || 0;
-  const page = data?.page || 1;
-  const pages = data?.pages || 1;
+  const page = data?.page || applied.page || 1;
+  const pages = Math.max(1, data?.pages || 1);
+
+  // Clamp page when it no longer exists (e.g. after deleting the last row)
+  useEffect(() => {
+    if (data && applied.page > pages && !isFetching) {
+      setApplied((a) => ({ ...a, page: pages }));
+    }
+  }, [data, applied.page, pages, isFetching]);
+
+  // --- Delete mutation (no optimistic removal so the row loader is visible) ---
+  const deleteMutation = useMutation({
+    mutationFn: (id) => axiosSecure.delete(`/product/${id}`),
+    onSuccess: () => {
+      toast.success("পণ্য সফলভাবে মুছে ফেলা হয়েছে।");
+      queryClient.invalidateQueries({ queryKey: ["products-admin"] });
+      queryClient.invalidateQueries({ queryKey: ["public-products"] });
+      queryClient.invalidateQueries({ queryKey: ["weekly-picks"] });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      if (items.length <= 1 && applied.page > 1) {
+        setApplied((a) => ({ ...a, page: Math.max(1, a.page - 1) }));
+      }
+    },
+    onError: (e) => {
+      toast.error(
+        e?.response?.data?.message ||
+          "পণ্য মুছে ফেলা যায়নি। আবার চেষ্টা করুন।"
+      );
+    },
+  });
+
+  // ProductTable shows the single confirmation dialog, then calls this
+  const handleDelete = async (id) => {
+    await deleteMutation.mutateAsync(id);
+  };
 
   const handleApply = () => {
+    const min = filters.minPrice === "" ? null : Number(filters.minPrice);
+    const max = filters.maxPrice === "" ? null : Number(filters.maxPrice);
+
+    if (min !== null && (!Number.isFinite(min) || min < 0)) {
+      setFilterError("সর্বনিম্ন দাম সঠিকভাবে লিখুন।");
+      return;
+    }
+    if (max !== null && (!Number.isFinite(max) || max < 0)) {
+      setFilterError("সর্বোচ্চ দাম সঠিকভাবে লিখুন।");
+      return;
+    }
+    if (min !== null && max !== null && min > max) {
+      setFilterError("সর্বনিম্ন দাম সর্বোচ্চ দামের চেয়ে বেশি হতে পারে না।");
+      return;
+    }
+
+    setFilterError("");
     setApplied({
       ...filters,
+      search: filters.search.trim(),
       page: 1,
-      limit: pageSize,
+      limit: applied.limit,
     });
   };
 
   const handleReset = () => {
-    const reset = {
-      search: "",
-      category: "",
-      origin: "",
-      unit: "",
-      status: "",
-      featured: "",
-      sort: "newest",
-      minPrice: "",
-      maxPrice: "",
-    };
-    setFilters(reset);
-    setPageSize(10);
-    setApplied({ ...reset, page: 1, limit: 10 });
+    setFilterError("");
+    setFilters({ ...EMPTY_FILTERS });
+    setApplied({ ...EMPTY_FILTERS, page: 1, limit: 10 });
   };
 
   const onEnterApply = (e) => {
@@ -207,49 +198,68 @@ const ManageProducts = () => {
   };
 
   // Helpers for table
-  const computeMinPrice = (p) =>
-    typeof p.minPrice === "number"
-      ? p.minPrice
-      : Math.min(
-          ...(p?.variants || []).map((v) => Number(v.price) || Infinity)
-        );
+  const computeMinPrice = (p) => {
+    if (typeof p?.minPrice === "number" && Number.isFinite(p.minPrice)) {
+      return p.minPrice;
+    }
+    const prices = (p?.variants || [])
+      .map((v) => Number(v.price))
+      .filter((v) => Number.isFinite(v) && v > 0);
+    return prices.length ? Math.min(...prices) : null;
+  };
 
   const totalStock = (p) =>
     (p?.variants || []).reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
 
-  if (isLoading) return <LoadingSpinner />;
+  const showInitialLoading = isLoading && !data;
+  const isRefreshing = isFetching && !!data;
+  const errorMessage =
+    error?.response?.data?.message || error?.message || "ত্রুটি";
+
+  const updateFilter = (key) => (e) =>
+    setFilters((f) => ({ ...f, [key]: e.target.value }));
+
+  const inputClass =
+    "w-full rounded-xl border border-[#14532D]/15 bg-white px-3 py-2 text-sm text-[#14532D] outline-none transition placeholder:text-[#14532D]/35 focus:border-[#14532D] focus:ring-2 focus:ring-[#D99A1A]/25";
+  const labelClass =
+    "mb-1 block text-xs font-medium text-[#14532D]/60";
 
   return (
-    <div className="max-w-7xl mx-auto p-4">
+    <div className="mx-auto w-full max-w-7xl">
       <SectionTitle heading="পণ্য ম্যানেজ করুন" />
 
       {/* Filters */}
-      <div className="bg-white border border-green-200 shadow-sm rounded-2xl p-4 mb-4">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+      <div className="mb-4 rounded-2xl border border-[#14532D]/10 bg-white p-4 shadow-sm">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {/* Search */}
-          <div className="md:col-span-3">
+          <div className="sm:col-span-2">
+            <label htmlFor="product-search" className={labelClass}>
+              সার্চ
+            </label>
             <input
+              id="product-search"
+              type="search"
               value={filters.search}
-              onChange={(e) =>
-                setFilters((f) => ({ ...f, search: e.target.value }))
-              }
+              onChange={updateFilter("search")}
               onKeyDown={onEnterApply}
-              className="w-full rounded-xl border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
+              className={inputClass}
               placeholder="পণ্য/টাইপ/ব্র্যান্ড/উৎস খুঁজুন…"
             />
           </div>
 
           {/* Category */}
-          <div className="md:col-span-2">
+          <div>
+            <label htmlFor="product-category" className={labelClass}>
+              ক্যাটাগরি
+            </label>
             <select
+              id="product-category"
               value={filters.category}
-              onChange={(e) =>
-                setFilters((f) => ({ ...f, category: e.target.value }))
-              }
-              className="w-full rounded-xl border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
+              onChange={updateFilter("category")}
+              className={inputClass}
             >
-              {CATEGORY_OPTIONS.map((o) => (
-                <option key={o.label} value={o.value}>
+              {CATEGORY_FILTER_OPTIONS.map((o) => (
+                <option key={o.value || "all"} value={o.value}>
                   {o.label}
                 </option>
               ))}
@@ -257,151 +267,244 @@ const ManageProducts = () => {
           </div>
 
           {/* Origin */}
-          <div className="md:col-span-2">
+          <div>
+            <label htmlFor="product-origin" className={labelClass}>
+              উৎস জেলা
+            </label>
             <select
+              id="product-origin"
               value={filters.origin}
-              onChange={(e) =>
-                setFilters((f) => ({ ...f, origin: e.target.value }))
-              }
-              className="w-full rounded-xl border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
+              onChange={updateFilter("origin")}
+              className={inputClass}
             >
+              <option value="">সব জেলা</option>
               {ORIGIN_OPTIONS.map((o) => (
-                <option key={o || "all"} value={o}>
-                  {o || "সব জেলা"}
+                <option key={o} value={o}>
+                  {o}
                 </option>
               ))}
             </select>
           </div>
 
           {/* Unit */}
-          <div className="md:col-span-2">
+          <div>
+            <label htmlFor="product-unit" className={labelClass}>
+              ইউনিট
+            </label>
             <select
+              id="product-unit"
               value={filters.unit}
-              onChange={(e) =>
-                setFilters((f) => ({ ...f, unit: e.target.value }))
-              }
-              className="w-full rounded-xl border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
+              onChange={updateFilter("unit")}
+              className={inputClass}
             >
+              <option value="">সব ইউনিট</option>
               {UNIT_OPTIONS.map((u) => (
-                <option key={u || "all"} value={u}>
-                  {u || "সব ইউনিট"}
+                <option key={u} value={u}>
+                  {u}
                 </option>
               ))}
             </select>
           </div>
 
           {/* Status */}
-          <div className="md:col-span-1">
+          <div>
+            <label htmlFor="product-status" className={labelClass}>
+              স্ট্যাটাস
+            </label>
             <select
+              id="product-status"
               value={filters.status}
-              onChange={(e) =>
-                setFilters((f) => ({ ...f, status: e.target.value }))
-              }
-              className="w-full rounded-xl border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
+              onChange={updateFilter("status")}
+              className={inputClass}
             >
-              <option value="">স্ট্যাটাস</option>
-              <option value="active">Active</option>
-              <option value="draft">Draft</option>
+              {STATUS_OPTIONS.map((o) => (
+                <option key={o.value || "all"} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
             </select>
           </div>
 
           {/* Featured */}
-          <div className="md:col-span-2">
+          <div>
+            <label htmlFor="product-featured" className={labelClass}>
+              ফিচার্ড
+            </label>
             <select
+              id="product-featured"
               value={filters.featured}
-              onChange={(e) =>
-                setFilters((f) => ({ ...f, featured: e.target.value }))
-              }
-              className="w-full rounded-xl border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
+              onChange={updateFilter("featured")}
+              className={inputClass}
             >
-              <option value="">ফিচার্ড?</option>
-              <option value="true">Featured</option>
-              <option value="false">Not Featured</option>
+              {FEATURED_OPTIONS.map((o) => (
+                <option key={o.value || "all"} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Sort */}
+          <div>
+            <label htmlFor="product-sort" className={labelClass}>
+              সাজান
+            </label>
+            <select
+              id="product-sort"
+              value={filters.sort}
+              onChange={updateFilter("sort")}
+              className={inputClass}
+            >
+              {SORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
             </select>
           </div>
 
           {/* Min/Max Price */}
-          <div className="md:col-span-2">
-            <div className="flex gap-2">
-              <input
-                type="number"
-                value={filters.minPrice}
-                onChange={(e) =>
-                  setFilters((f) => ({ ...f, minPrice: e.target.value }))
-                }
-                onKeyDown={onEnterApply}
-                className="w-full rounded-xl border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
-                placeholder="Min ৳"
-              />
-              <input
-                type="number"
-                value={filters.maxPrice}
-                onChange={(e) =>
-                  setFilters((f) => ({ ...f, maxPrice: e.target.value }))
-                }
-                onKeyDown={onEnterApply}
-                className="w-full rounded-xl border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
-                placeholder="Max ৳"
-              />
-            </div>
+          <div>
+            <label htmlFor="product-min-price" className={labelClass}>
+              সর্বনিম্ন দাম (৳)
+            </label>
+            <input
+              id="product-min-price"
+              type="number"
+              min={0}
+              value={filters.minPrice}
+              onChange={updateFilter("minPrice")}
+              onKeyDown={onEnterApply}
+              className={inputClass}
+              placeholder="যেমন: 100"
+            />
           </div>
-
-          {/* Sort */}
-          <div className="md:col-span-2">
-            <select
-              value={filters.sort}
-              onChange={(e) =>
-                setFilters((f) => ({ ...f, sort: e.target.value }))
-              }
-              className="w-full rounded-xl border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
-            >
-              <option value="newest">নতুন আগে</option>
-              <option value="asc">দাম কম → বেশি</option>
-              <option value="des">দাম বেশি → কম</option>
-            </select>
+          <div>
+            <label htmlFor="product-max-price" className={labelClass}>
+              সর্বোচ্চ দাম (৳)
+            </label>
+            <input
+              id="product-max-price"
+              type="number"
+              min={0}
+              value={filters.maxPrice}
+              onChange={updateFilter("maxPrice")}
+              onKeyDown={onEnterApply}
+              className={inputClass}
+              placeholder="যেমন: 2000"
+            />
           </div>
 
           {/* Apply / Reset */}
-          <div className="md:col-span-3 flex gap-2">
+          <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-2">
             <button
               onClick={handleApply}
               type="button"
-              className="flex-1 rounded-xl bg-green-600 hover:bg-green-700 text-white px-4 py-2"
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#14532D]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D99A1A]"
             >
+              <FiFilter aria-hidden="true" />
               ফিল্টার প্রয়োগ
             </button>
             <button
               onClick={handleReset}
               type="button"
-              className="rounded-xl border border-green-300 px-4 py-2 hover:bg-green-50"
+              className="rounded-xl border border-[#14532D]/20 px-4 py-2 text-sm font-medium text-[#14532D] transition hover:bg-[#14532D]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D99A1A]"
             >
               রিসেট
             </button>
           </div>
         </div>
+
+        {filterError && (
+          <p role="alert" className="mt-2 text-sm text-red-600">
+            {filterError}
+          </p>
+        )}
       </div>
 
-      {/* Product Table */}
-      <ProductTable
-        items={items}
-        page={page}
-        limit={applied.limit}
-        computeMinPrice={computeMinPrice}
-        totalStock={totalStock}
-        onEdit={openEdit}
-        onDelete={handleCustomDelete} // parent handles delete + cache
-      />
+      {/* Meta / subtle refreshing indicator */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-[#14532D]/65">
+        <span>
+          {showInitialLoading
+            ? "লোড হচ্ছে…"
+            : `মোট: ${total.toLocaleString("bn-BD")} টি পণ্য • পৃষ্ঠা: ${page}/${pages}`}
+        </span>
+        {isRefreshing && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#14532D]/5 px-2.5 py-1 text-xs font-medium text-[#14532D]">
+            <span
+              aria-hidden="true"
+              className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-[#14532D]/30 border-t-[#14532D]"
+            />
+            আপডেট হচ্ছে…
+          </span>
+        )}
+      </div>
+
+      {/* Error */}
+      {isError && (
+        <div
+          role="alert"
+          className={`mb-4 flex flex-col items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700 sm:flex-row sm:items-center sm:justify-between ${
+            data ? "text-sm" : ""
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            <FiAlertTriangle className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>
+              {data
+                ? "রিফ্রেশ ব্যর্থ হয়েছে — সর্বশেষ ডেটা দেখানো হচ্ছে।"
+                : `পণ্য লোড করা যায়নি — ${errorMessage}`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#14532D] px-3.5 py-2 text-sm font-medium text-white transition hover:bg-[#14532D]/90"
+          >
+            <FiRefreshCw size={15} aria-hidden="true" />
+            আবার চেষ্টা করুন
+          </button>
+        </div>
+      )}
+
+      {/* Initial loading */}
+      {showInitialLoading && (
+        <div className="rounded-2xl border border-[#14532D]/10 bg-white">
+          <LoadingSpinner smallHeight />
+        </div>
+      )}
+
+      {/* Product Table (kept visible during refetch) */}
+      {!showInitialLoading && (data || !isError) && (
+        <div
+          className={`transition-opacity ${
+            isRefreshing ? "opacity-70" : ""
+          }`}
+        >
+          <ProductTable
+            items={items}
+            page={page}
+            limit={applied.limit}
+            computeMinPrice={computeMinPrice}
+            totalStock={totalStock}
+            onEdit={openEdit}
+            onDelete={handleDelete}
+            isDeleting={deleteMutation.isPending}
+          />
+        </div>
+      )}
 
       {/* Pagination */}
-      {pages > 1 && (
+      {!showInitialLoading && total > 0 && (
         <Pagination
           page={page}
           pages={pages}
           total={total}
-          pageSize={pageSize}
+          pageSize={applied.limit}
+          itemLabel="পণ্য"
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
           onPageSizeChange={(size) => {
-            setPageSize(size);
-            setApplied((a) => ({ ...a, page: 1, limit: size }));
+            setApplied((a) => ({ ...a, page: 1, limit: Number(size) || 10 }));
           }}
           onPageChange={(p) => setApplied((a) => ({ ...a, page: p }))}
         />

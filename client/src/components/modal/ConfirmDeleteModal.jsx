@@ -1,25 +1,33 @@
 // src/components/orders/ConfirmDeleteModal.jsx
 import { Fragment } from "react";
-import { Dialog, Transition } from "@headlessui/react";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogDescription,
+  DialogPanel,
+  DialogTitle,
+  Transition,
+  TransitionChild,
+} from "@headlessui/react";
 import { FiTrash2 } from "react-icons/fi";
 
 const ConfirmDeleteModal = ({
-  open,
+  open = false,
   onClose,
   onConfirm,
   orderId,
-  submitting,
+  submitting = false,
 }) => {
   const shortId = String(orderId || "").slice(-8);
+  const requestClose = () => {
+    if (submitting) return;
+    onClose?.();
+  };
 
   return (
     <Transition show={open} as={Fragment}>
-      <Dialog
-        as="div"
-        className="relative z-[70]"
-        onClose={submitting ? () => {} : onClose}
-      >
-        <Transition.Child
+      <Dialog as="div" className="relative z-[80]" onClose={requestClose}>
+        <TransitionChild
           as={Fragment}
           enter="ease-out duration-200"
           enterFrom="opacity-0"
@@ -28,43 +36,49 @@ const ConfirmDeleteModal = ({
           leaveFrom="opacity-100"
           leaveTo="opacity-0"
         >
-          <div className="fixed inset-0 bg-black/40" />
-        </Transition.Child>
+          <DialogBackdrop className="fixed inset-0 bg-black/50 backdrop-blur-sm" />
+        </TransitionChild>
 
         <div className="fixed inset-0 overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
-            <Transition.Child
+            <TransitionChild
               as={Fragment}
               enter="ease-out duration-200"
-              enterFrom="opacity-0 scale-95"
-              enterTo="opacity-100 scale-100"
+              enterFrom="opacity-0 translate-y-2 sm:scale-95"
+              enterTo="opacity-100 translate-y-0 sm:scale-100"
               leave="ease-in duration-150"
-              leaveFrom="opacity-100 scale-100"
-              leaveTo="opacity-0 scale-95"
+              leaveFrom="opacity-100 translate-y-0 sm:scale-100"
+              leaveTo="opacity-0 translate-y-2 sm:scale-95"
             >
-              <Dialog.Panel className="w-full max-w-md transform overflow-hidden rounded-2xl bg-white p-5 text-left align-middle shadow-xl border border-red-200">
+              <DialogPanel className="w-full max-w-md overflow-hidden rounded-2xl border border-red-200 bg-white p-5 text-left align-middle shadow-2xl">
                 <div className="flex items-start gap-3">
-                  <div className="mt-1 rounded-full bg-red-50 p-2 text-red-600">
+                  <div
+                    className="mt-0.5 rounded-full bg-red-50 p-2 text-red-600"
+                    aria-hidden="true"
+                  >
                     <FiTrash2 size={20} />
                   </div>
-                  <div>
-                    <Dialog.Title className="text-lg font-semibold text-gray-900">
+                  <div className="min-w-0">
+                    <DialogTitle className="hind-siliguri-semibold text-lg text-[#14532D]">
                       অর্ডার ডিলিট নিশ্চিতকরণ
-                    </Dialog.Title>
-                    <Dialog.Description className="mt-1 text-sm text-gray-600">
+                    </DialogTitle>
+                    <DialogDescription className="mt-1 text-sm text-[#14532D]/65">
                       আপনি কি নিশ্চিতভাবে{" "}
-                      <span className="font-medium">অর্ডার #{shortId}</span>{" "}
-                      ডিলিট করতে চান? এটি স্থায়ীভাবে মুছে যাবে।
-                    </Dialog.Description>
+                      <span className="font-medium text-[#14532D]">
+                        অর্ডার #{shortId}
+                      </span>{" "}
+                      ডিলিট করতে চান? এটি স্থায়ীভাবে মুছে যাবে এবং ফিরিয়ে আনা
+                      যাবে না।
+                    </DialogDescription>
                   </div>
                 </div>
 
-                <div className="mt-5 flex justify-end gap-2">
+                <div className="mt-5 flex flex-col-reverse justify-end gap-2 sm:flex-row">
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={onClose}
-                    className="rounded-xl border border-gray-200 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-60"
+                    onClick={requestClose}
+                    className="rounded-xl border border-[#14532D]/20 px-4 py-2 text-sm font-medium text-[#14532D] transition hover:bg-[#14532D]/5 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     ফিরে যান
                   </button>
@@ -72,13 +86,20 @@ const ConfirmDeleteModal = ({
                     type="button"
                     onClick={onConfirm}
                     disabled={submitting}
-                    className="rounded-xl bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700 disabled:opacity-60"
+                    aria-busy={submitting}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D99A1A]"
                   >
+                    {submitting && (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                      />
+                    )}
                     {submitting ? "ডিলিট হচ্ছে…" : "ডিলিট করুন"}
                   </button>
                 </div>
-              </Dialog.Panel>
-            </Transition.Child>
+              </DialogPanel>
+            </TransitionChild>
           </div>
         </div>
       </Dialog>

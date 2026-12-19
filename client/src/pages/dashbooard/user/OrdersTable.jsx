@@ -1,182 +1,263 @@
-// src/components/orders/OrdersTable.jsx
+// src/pages/dashboard/user/OrdersTable.jsx
+import { useState } from "react";
 import { Link } from "react-router";
-import { FiExternalLink, FiXCircle, FiEdit2, FiStar } from "react-icons/fi";
+import {
+  FiExternalLink,
+  FiXCircle,
+  FiEdit2,
+  FiStar,
+  FiShoppingBag,
+} from "react-icons/fi";
+import { STATUS_BADGE, STATUS_LABELS } from "../../../utils/orderStatus";
+import { formatTaka } from "../../../utils/format";
+
+const FALLBACK_LABELS = {
+  pending: "পেন্ডিং",
+  processing: "প্রসেস হচ্ছে",
+  shipped: "শিপড",
+  delivered: "ডেলিভারড",
+  completed: "সম্পন্ন",
+  cancelled: "বাতিল",
+};
+
+const FALLBACK_BADGES = {
+  pending: "bg-amber-50 text-amber-800 border-amber-200",
+  processing: "bg-blue-50 text-blue-700 border-blue-200",
+  shipped: "bg-violet-50 text-violet-700 border-violet-200",
+  delivered: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  completed: "bg-[#14532D]/10 text-[#14532D] border-[#14532D]/20",
+  cancelled: "bg-red-50 text-red-700 border-red-200",
+};
+
+const normalizeStatus = (s) => String(s || "pending").toLowerCase();
+
+const getStatusLabel = (status) => {
+  const key = normalizeStatus(status);
+  const map = STATUS_LABELS || {};
+  return map[key] || map[key.toUpperCase()] || FALLBACK_LABELS[key] || key;
+};
+
+const getStatusBadge = (status) => {
+  const key = normalizeStatus(status);
+  const map = STATUS_BADGE || {};
+  return (
+    map[key] ||
+    map[key.toUpperCase()] ||
+    FALLBACK_BADGES[key] ||
+    FALLBACK_BADGES.pending
+  );
+};
+
+const ItemThumb = ({ src, name }) => {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <span
+        aria-hidden="true"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-md border border-[#14532D]/10 bg-[#FAF6EC] text-[#14532D]/40"
+      >
+        <FiShoppingBag size={15} />
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={name || "পণ্য"}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      referrerPolicy="no-referrer"
+      className="h-9 w-9 shrink-0 rounded-md border border-[#14532D]/10 bg-white object-cover"
+    />
+  );
+};
 
 const OrdersTable = ({ orders = [], onEdit, onCancelRequest, onReview }) => {
-  // show Action column only if any row has primary actions
-  const hasAnyActions =
-    Array.isArray(orders) &&
-    orders.some((o) => {
-      const s = (o?.status || "pending").toLowerCase();
-      return s === "pending" || (s === "delivered" && !o?.reviewed);
-    });
-
-  const actionColWidth = hasAnyActions ? "w-56" : null;
+  const VISIBLE = 4;
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-green-200 bg-white">
-      <table className="min-w-full table-fixed border-collapse">
+    <div className="overflow-x-auto rounded-2xl border border-[#14532D]/10 bg-white shadow-sm">
+      <table className="min-w-[940px] w-full table-fixed border-collapse">
         <thead>
-          <tr className="bg-green-50 text-left">
-            <Th className="w-32">অর্ডার আইডি</Th>
+          <tr className="bg-[#14532D] text-left text-white">
+            <Th className="w-28">অর্ডার আইডি</Th>
             <Th className="w-32">তারিখ</Th>
-            <Th className="w-[28rem]">পণ্য</Th>
-            <Th className="w-24 text-right">মোট (৳)</Th>
+            <Th className="w-[24rem]">পণ্য</Th>
+            <Th className="w-24 text-right">মোট</Th>
             <Th className="w-28 text-center">স্ট্যাটাস</Th>
-            {hasAnyActions && (
-              <Th className={`${actionColWidth} text-center`}>অ্যাকশন</Th>
-            )}
+            <Th className="w-60 text-right">অ্যাকশন</Th>
           </tr>
         </thead>
         <tbody>
-          {orders.map((o) => {
-            const id = o._id || o.id || o.orderId || "";
-            const created =
-              o.createdAt || o.timeStamp
-                ? new Date(o.createdAt || o.timeStamp)
-                : null;
-            const dateStr = created
-              ? created.toLocaleDateString("bn-BD", {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric",
-                })
-              : "-";
+          {(!Array.isArray(orders) || orders.length === 0) && (
+            <tr>
+              <Td colSpan={6} className="py-8 text-center text-[#14532D]/50">
+                কোনো অর্ডার পাওয়া যায়নি।
+              </Td>
+            </tr>
+          )}
 
-            const itemsArr = Array.isArray(o.items) ? o.items : [];
-            const itemCount = itemsArr.reduce(
-              (s, it) => s + (Number(it.qty) || 0),
-              0
-            );
+          {Array.isArray(orders) &&
+            orders.map((o) => {
+              const id = o._id || o.id || o.orderId || "";
+              const created =
+                o.createdAt || o.timeStamp
+                  ? new Date(o.createdAt || o.timeStamp)
+                  : null;
+              const dateStr =
+                created && !Number.isNaN(created.getTime())
+                  ? created.toLocaleDateString("bn-BD", {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                    })
+                  : "—";
 
-            const totalAmount =
-              o.amounts?.grandTotal ??
-              o.total ??
-              o.subtotal ??
-              itemsArr.reduce(
-                (s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0),
+              const itemsArr = Array.isArray(o.items) ? o.items : [];
+              const itemCount = itemsArr.reduce(
+                (s, it) => s + (Number(it.qty) || 0),
                 0
               );
 
-            const status = (o.status || "pending").toLowerCase();
+              const totalAmount =
+                o.amounts?.grandTotal ??
+                o.total ??
+                o.subtotal ??
+                itemsArr.reduce(
+                  (s, it) =>
+                    s + (Number(it.qty) || 0) * (Number(it.price) || 0),
+                  0
+                );
 
-            const showUpdateCancel = status === "pending";
-            const showReview = status === "delivered" && !o.reviewed;
-            const rowHasPrimary = showUpdateCancel || showReview;
+              const status = normalizeStatus(o.status);
+              const showUpdateCancel = status === "pending";
+              const showReview =
+                (status === "delivered" || status === "completed") &&
+                !o.reviewed;
 
-            // How many lines to show in the table cell before "+N more"
-            const VISIBLE = 4;
+              return (
+                <tr
+                  key={id}
+                  className="border-t border-[#14532D]/10 align-top transition-colors hover:bg-[#FAF6EC]/60"
+                >
+                  <Td className="font-medium text-[#14532D]">
+                    #{String(id).slice(-8)}
+                  </Td>
+                  <Td>{dateStr}</Td>
 
-            return (
-              <tr key={id} className="border-t border-green-100 align-top">
-                <Td className="w-32 font-medium">{String(id).slice(-8)}</Td>
-                <Td className="w-32">{dateStr}</Td>
+                  {/* Products column with brief details */}
+                  <Td>
+                    {itemsArr.length === 0 ? (
+                      <span className="text-[#14532D]/45">
+                        কোনো আইটেম নেই
+                      </span>
+                    ) : (
+                      <div className="max-h-40 overflow-y-auto pr-1">
+                        {itemsArr.slice(0, VISIBLE).map((it, i) => {
+                          const name =
+                            it.name || it.productName || `পণ্য ${i + 1}`;
+                          const label = it.label || it.variantLabel || null;
+                          const img = it.imageUrl || it.image || "";
+                          const qty = Number(it.qty) || 0;
 
-                {/* Products column with brief details */}
-                <Td className="w-[28rem]">
-                  {itemsArr.length === 0 ? (
-                    <span className="text-gray-500">কোনো আইটেম নেই</span>
-                  ) : (
-                    <div className="max-h-40 overflow-y-auto pr-1">
-                      {itemsArr.map((it, i) => {
-                        const name =
-                          it.name || it.productName || `পণ্য ${i + 1}`;
-                        const label = it.label || it.variantLabel || null;
-                        const img =
-                          it.imageUrl ||
-                          it.image ||
-                          "https://via.placeholder.com/40?text=🛒";
-                        const qty = Number(it.qty) || 0;
-
-                        return (
-                          <div key={i} className="flex items-center gap-3 py-1">
-                            <img
-                              src={img}
-                              alt={name}
-                              className="h-9 w-9 rounded-md object-cover border border-emerald-100 bg-white"
-                              loading="lazy"
-                              referrerPolicy="no-referrer"
-                            />
-                            <div className="min-w-0">
-                              <div className="truncate font-medium">
-                                {name}
-                                {label ? (
-                                  <span className="text-gray-500 font-normal">
-                                    {" "}
-                                    ({label})
-                                  </span>
-                                ) : null}
-                              </div>
-                              <div className="text-xs text-gray-600">
-                                পরিমাণ: {qty}
+                          return (
+                            <div
+                              key={i}
+                              className="flex items-center gap-3 py-1"
+                            >
+                              <ItemThumb src={img} name={name} />
+                              <div className="min-w-0">
+                                <div
+                                  className="truncate font-medium text-[#14532D]"
+                                  title={name}
+                                >
+                                  {name}
+                                  {label ? (
+                                    <span className="font-normal text-[#14532D]/55">
+                                      {" "}
+                                      ({label})
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="text-xs text-[#14532D]/60">
+                                  পরিমাণ: {qty.toLocaleString("bn-BD")}
+                                </div>
                               </div>
                             </div>
+                          );
+                        })}
+
+                        {itemsArr.length > VISIBLE && (
+                          <div className="pl-12 pt-0.5 text-xs font-medium text-[#14532D]/60">
+                            + আরও {itemsArr.length - VISIBLE} টি পণ্য
                           </div>
-                        );
-                      })}
-                      <div className="text-xs text-gray-600 mt-1">
-                        মোট আইটেম: {itemCount}
+                        )}
+
+                        <div className="mt-1 text-xs text-[#14532D]/60">
+                          মোট আইটেম: {itemCount.toLocaleString("bn-BD")}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </Td>
+                    )}
+                  </Td>
 
-                <Td className="w-24 text-right">
-                  {Number(totalAmount).toLocaleString("bn-BD")}
-                </Td>
-                <Td className="w-28 text-center">
-                  <StatusBadge status={status} />
-                </Td>
+                  <Td className="text-right font-medium text-[#14532D]">
+                    {formatTaka(totalAmount)}
+                  </Td>
+                  <Td className="text-center">
+                    <StatusBadge status={status} />
+                  </Td>
 
-                {hasAnyActions && (
-                  <Td className={`${actionColWidth} text-center`}>
-                    <div
-                      className={`flex items-center gap-2 ${
-                        rowHasPrimary ? "justify-end" : "justify-center"
-                      } whitespace-nowrap`}
-                    >
+                  <Td className="text-right">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
                       <Link
                         to={`/dashboard/my-orders/${id}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-green-200 px-2.5 py-1.5 text-sm hover:bg-green-50"
+                        aria-label={`অর্ডার ${id} এর বিস্তারিত দেখুন`}
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#14532D]/20 px-2.5 py-1.5 text-xs font-medium text-[#14532D] transition hover:bg-[#14532D]/5"
                         title="বিস্তারিত"
                       >
-                        <FiExternalLink />
+                        <FiExternalLink size={14} aria-hidden="true" />
                         <span>বিস্তারিত</span>
                       </Link>
 
                       {showUpdateCancel && (
-                        <button
-                          onClick={() => onEdit?.(o)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-2.5 py-1.5 text-sm hover:bg-blue-50"
-                        >
-                          <FiEdit2 />
-                          আপডেট
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onEdit?.(o)}
+                            aria-label={`অর্ডার ${id} আপডেট করুন`}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-blue-200 px-2.5 py-1.5 text-xs font-medium text-blue-700 transition hover:bg-blue-50"
+                          >
+                            <FiEdit2 size={14} aria-hidden="true" />
+                            আপডেট
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onCancelRequest?.(o)}
+                            aria-label={`অর্ডার ${id} বাতিল করুন`}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-50"
+                          >
+                            <FiXCircle size={14} aria-hidden="true" />
+                            বাতিল
+                          </button>
+                        </>
                       )}
-                      {showUpdateCancel && (
-                        <button
-                          onClick={() => onCancelRequest?.(o)} // open modal
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-sm hover:bg-red-50"
-                        >
-                          <FiXCircle />
-                          বাতিল
-                        </button>
-                      )}
+
                       {showReview && (
                         <button
+                          type="button"
                           onClick={() => onReview?.(o)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-amber-200 px-2.5 py-1.5 text-sm hover:bg-amber-50"
+                          aria-label={`অর্ডার ${id} এর রিভিউ দিন`}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[#D99A1A]/40 bg-[#D99A1A]/10 px-2.5 py-1.5 text-xs font-medium text-[#8a5f0a] transition hover:bg-[#D99A1A]/20"
                         >
-                          <FiStar />
-                          রিভিউ
+                          <FiStar size={14} aria-hidden="true" />
+                          রিভিউ দিন
                         </button>
                       )}
                     </div>
                   </Td>
-                )}
-              </tr>
-            );
-          })}
+                </tr>
+              );
+            })}
         </tbody>
       </table>
     </div>
@@ -187,39 +268,30 @@ export default OrdersTable;
 
 /* subcomponents */
 const Th = ({ children, className = "" }) => (
-  <th className={`px-4 py-3 text-sm font-semibold text-green-800 ${className}`}>
+  <th
+    className={`px-4 py-3 text-xs font-semibold uppercase tracking-wide text-white/85 ${className}`}
+  >
     {children}
   </th>
 );
-const Td = ({ children, className = "" }) => (
-  <td className={`px-4 py-3 text-sm text-gray-700 ${className}`}>{children}</td>
+const Td = ({ children, className = "", colSpan }) => (
+  <td
+    colSpan={colSpan}
+    className={`px-4 py-3 text-sm text-[#14532D]/80 ${className}`}
+  >
+    {children}
+  </td>
 );
 
 const StatusBadge = ({ status }) => {
-  const map = {
-    pending: "bg-amber-50 text-amber-700 border-amber-200",
-    processing: "bg-blue-50 text-blue-700 border-blue-200",
-    shipped: "bg-indigo-50 text-indigo-700 border-indigo-200",
-    delivered: "bg-green-50 text-green-700 border-green-200",
-    completed: "bg-green-50 text-green-700 border-green-200",
-    cancelled: "bg-red-50 text-red-700 border-red-200",
-  };
-  const label =
-    {
-      pending: "পেন্ডিং",
-      processing: "প্রসেস হচ্ছে",
-      shipped: "শিপড",
-      delivered: "ডেলিভারড",
-      completed: "সম্পন্ন",
-      cancelled: "বাতিল",
-    }[status] || "পেন্ডিং";
+  const key = normalizeStatus(status);
   return (
     <span
-      className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs ${
-        map[status] || map.pending
-      }`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${getStatusBadge(
+        key
+      )}`}
     >
-      {label}
+      {getStatusLabel(key)}
     </span>
   );
 };

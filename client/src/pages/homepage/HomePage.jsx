@@ -1,4 +1,4 @@
-// src/pages/HomePage.jsx
+// src/pages/homepage/HomePage.jsx
 import { MotionConfig, motion } from "motion/react";
 
 import Hero from "../../components/Home/Hero";
@@ -8,59 +8,49 @@ import WhyChooseUs from "../../components/Home/WhyChooseUs";
 import { ReviewsMarquee } from "../../components/Home/ReviewsMarquee";
 import FinalCta from "../../components/Home/FinalCta";
 
-// Reusable scroll-reveal wrapper
+const MotionDiv = motion.div;
+
+// Single, light scroll-reveal wrapper for each homepage section.
+// Sections themselves do not add competing whileInView animations.
 const Reveal = ({ children, delay = 0 }) => (
-  <motion.section
-    initial={{ opacity: 0, y: 22 }}
+  <MotionDiv
+    initial={{ opacity: 0, y: 14 }}
     whileInView={{ opacity: 1, y: 0 }}
-    transition={{ type: "spring", stiffness: 180, damping: 20, delay }}
-    viewport={{ once: true, amount: 0.2, margin: "0px 0px -15% 0px" }}
+    viewport={{ once: true, amount: 0.12, margin: "0px 0px -8% 0px" }}
+    transition={{ duration: 0.45, ease: "easeOut", delay }}
   >
     {children}
-  </motion.section>
+  </MotionDiv>
 );
 
 const HomePage = () => {
   return (
-    // Respect OS-level reduced motion
+    // Respect OS-level reduced motion for every motion component on the page
     <MotionConfig reducedMotion="user">
-      <main className="max-w-7xl mx-auto mt-5 ">
-        {/* Hero animates immediately (mount reveal) */}
-        <motion.section
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: "spring", stiffness: 180, damping: 20 }}
-        >
-          <Hero />
-        </motion.section>
+      <div className="mx-auto mt-1 max-w-7xl sm:mt-3">
+        {/* Hero animates itself on mount (no double wrapper animation) */}
+        <Hero />
 
-        {/* Staggered, scroll-based reveals */}
-        <Reveal delay={0.05}>
+        <Reveal>
           <WeeklyPicks />
         </Reveal>
 
-        <Reveal delay={0.06}>
+        <Reveal delay={0.04}>
           <HowItWorks />
         </Reveal>
 
-        <Reveal delay={0.07}>
+        <Reveal delay={0.04}>
           <WhyChooseUs />
         </Reveal>
 
-        <Reveal delay={0.08}>
+        <Reveal delay={0.04}>
           <ReviewsMarquee />
         </Reveal>
 
-        {/* CTA with a touch more lift */}
-        <motion.section
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ type: "spring", stiffness: 200, damping: 22 }}
-          viewport={{ once: true, amount: 0.25, margin: "0px 0px -10% 0px" }}
-        >
+        <Reveal delay={0.04}>
           <FinalCta />
-        </motion.section>
-      </main>
+        </Reveal>
+      </div>
     </MotionConfig>
   );
 };

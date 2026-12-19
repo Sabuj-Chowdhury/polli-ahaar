@@ -13,6 +13,9 @@ import ManageProducts from "../pages/dashbooard/admin/ManageProducts";
 import AdminAnalytics from "../pages/dashbooard/admin/AdminAnalytics";
 import ManageOrders from "../pages/dashbooard/admin/ManageOrders";
 import ManageUsers from "../pages/dashbooard/admin/ManageUsers";
+import Inventory from "../pages/dashbooard/admin/Inventory";
+import SalesReport from "../pages/dashbooard/admin/SalesReport";
+import BrandingSettings from "../pages/dashbooard/admin/BrandingSettings";
 import AllProducts from "../pages/allProducts/AllProducts";
 import CartPage from "../pages/cart/CartPage";
 import AboutUs from "../pages/aboutUs/AboutUs";
@@ -22,6 +25,7 @@ import Checkout from "../pages/cart/Checkout";
 import OrderSuccess from "../components/order/OrderSuccess";
 import MyOrders from "../pages/dashbooard/user/MyOrders";
 import OrderDetails from "../pages/dashbooard/user/OrderDetails";
+import ProductDetail from "../pages/productDetail/ProductDetail";
 
 const router = createBrowserRouter([
   {
@@ -38,12 +42,12 @@ const router = createBrowserRouter([
         element: <AllProducts />,
       },
       {
+        path: "products/:id",
+        element: <ProductDetail />,
+      },
+      {
         path: "cart",
-        element: (
-          <PrivateRoute>
-            <CartPage />
-          </PrivateRoute>
-        ),
+        element: <CartPage />,
       },
       {
         path: "about",
@@ -55,23 +59,15 @@ const router = createBrowserRouter([
       },
       {
         path: "checkout",
-        element: (
-          <PrivateRoute>
-            <UserRoutes>
-              <Checkout />
-            </UserRoutes>
-          </PrivateRoute>
-        ),
+        element: <Checkout />,
       },
       {
         path: "order-success",
-        element: (
-          <PrivateRoute>
-            <UserRoutes>
-              <OrderSuccess />
-            </UserRoutes>
-          </PrivateRoute>
-        ),
+        element: <OrderSuccess />,
+      },
+      {
+        path: "*",
+        element: <ErrorPage />,
       },
     ],
   },
@@ -145,11 +141,51 @@ const router = createBrowserRouter([
         ),
       },
       {
+        path: "manage-order/:id",
+        element: (
+          <PrivateRoute>
+            <AdminRoutes>
+              <OrderDetails />
+            </AdminRoutes>
+          </PrivateRoute>
+        ),
+      },
+      {
         path: "manage-users",
         element: (
           <PrivateRoute>
             <AdminRoutes>
               <ManageUsers />
+            </AdminRoutes>
+          </PrivateRoute>
+        ),
+      },
+      {
+        path: "inventory",
+        element: (
+          <PrivateRoute>
+            <AdminRoutes>
+              <Inventory />
+            </AdminRoutes>
+          </PrivateRoute>
+        ),
+      },
+      {
+        path: "sales-report",
+        element: (
+          <PrivateRoute>
+            <AdminRoutes>
+              <SalesReport />
+            </AdminRoutes>
+          </PrivateRoute>
+        ),
+      },
+      {
+        path: "branding",
+        element: (
+          <PrivateRoute>
+            <AdminRoutes>
+              <BrandingSettings />
             </AdminRoutes>
           </PrivateRoute>
         ),

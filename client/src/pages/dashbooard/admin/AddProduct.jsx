@@ -1,59 +1,37 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { FiArrowLeft, FiPlus, FiTrash2, FiImage, FiX } from "react-icons/fi";
 import useAxiosSecure from "../../../hooks/useAxiosSecure";
 import { imageUpload } from "../../../utils/imageBBApi";
 import SectionTitle from "../../../components/sectionTitle/SectionTitle";
+import {
+  CATEGORY_OPTIONS,
+  TYPE_BY_CATEGORY,
+  ORIGIN_OPTIONS,
+  UNIT_OPTIONS,
+} from "../../../utils/productOptions";
 
-const CATEGORY_OPTIONS = [
-  { value: "rice", label: "চাল" },
-  { value: "oil", label: "তেল" },
-  { value: "spice", label: "মশলা" },
-  { value: "honey", label: "মধু" },
-  { value: "sugar", label: "চিনি" },
-  { value: "dal", label: "ডাল" },
-  { value: "tea", label: "চা পাতা" },
-  { value: "snacks", label: "স্ন্যাকস/অন্যান্য" },
-  { value: "pantry", label: "প্যান্ট্রি" },
-];
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-const TYPE_BY_CATEGORY = {
-  rice: ["কাটারিভোগ", "চিনিগুঁড়া", "আতপ"],
-  oil: ["সয়াবিন (পুষ্টি)", "সরিষার তেল"],
-  spice: [
-    "হলুদ",
-    "মরিচ (মিষ্টি)",
-    "মরিচ (ঝাল)",
-    "মরিচ (মিষ্টি-ঝাল)",
-    "ধনিয়া গুঁড়া",
-    "জিরা গুঁড়া",
-    "মেজবানী মসলা",
-  ],
-  honey: ["সরিষা ফুল", "লিচু ফুল", "গরান", "চাকের মধু"],
-  sugar: ["আখের চিনি", "সাদা চিনি"],
-  dal: ["মসুর (দেশি)", "মসুর (ইন্ডিয়ান)", "মসুর (মোটা)", "মাসকলাই", "মটর"],
-  tea: ["ফটিকছড়ি চা"],
-  snacks: ["আমসত্ত্ব (মিষ্টি)", "আমসত্ত্ব (মিষ্টি-টক)", "পাপড়"],
-  pantry: ["আটা (পুষ্টি)", "ময়দা (পুষ্টি)", "লবণ", "সুজি"],
-};
+const inputClass =
+  "mt-1 w-full rounded-xl border border-[#14532D]/15 bg-white px-3.5 py-2.5 text-sm text-[#14532D] outline-none transition placeholder:text-[#14532D]/35 focus:border-[#14532D] focus:ring-2 focus:ring-[#D99A1A]/25";
+const labelClass = "block text-sm font-medium text-[#14532D]/80";
+const errorClass = "mt-1 text-sm text-red-600";
 
-const ORIGIN_OPTIONS = [
-  "দিনাজপুর",
-  "নাটোর",
-  "রাজবাড়ী",
-  "চুয়াডাঙ্গা",
-  "ফটিকছড়ি",
-  "সুন্দরবন",
-  "লোকাল বাজার",
-  "রাজশাহী",
-  "চট্টগ্রাম",
-];
-
-const UNIT_OPTIONS = ["গ্রাম", "কেজি", "লিটার", "পিস", "বস্তা"];
+const FieldError = ({ children }) =>
+  children ? (
+    <p role="alert" className={errorClass}>
+      {children}
+    </p>
+  ) : null;
 
 const AddProduct = () => {
   const axiosSecure = useAxiosSecure();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
 
   const {
@@ -92,47 +70,93 @@ const AddProduct = () => {
     [selectedCategory]
   );
 
+  // Clear stale type when category changes
   useEffect(() => {
     const currentType = watch("type");
-    if (currentType && !typeOptions.includes(currentType)) setValue("type", "");
+    if (currentType && !typeOptions.includes(currentType)) {
+      setValue("type", "");
+    }
   }, [typeOptions, setValue, watch]);
 
-  // single image handling
+  // Single image handling
+  const fileInputRef = useRef(null);
+  const previewUrlRef = useRef(null);
   const [imagePreview, setImagePreview] = useState(null);
+  const [fileName, setFileName] = useState("");
+  const [imageError, setImageError] = useState("");
+
+  const revokePreview = () => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => revokePreview();
+  }, []);
+
   const onImageChange = (e) => {
     const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type) || file.size > MAX_IMAGE_BYTES) {
+      setImageError(
+        !ALLOWED_IMAGE_TYPES.includes(file.type)
+          ? "শুধু JPG, PNG বা WebP ফরম্যাটের ছবি বাছাই করুন।"
+          : "ছবির সাইজ ৫ MB-এর কম হতে হবে।"
+      );
+      // Reset any previously selected image so preview and form state match
+      revokePreview();
+      setValue("imageFile", null);
+      setImagePreview(null);
+      setFileName("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
+    setImageError("");
+    revokePreview();
+    const blobUrl = URL.createObjectURL(file);
+    previewUrlRef.current = blobUrl;
+    setImagePreview(blobUrl);
+    setFileName(file.name);
     setValue("imageFile", file);
-    setImagePreview(file ? URL.createObjectURL(file) : null);
   };
 
   const clearImage = () => {
+    revokePreview();
     setValue("imageFile", null);
     setImagePreview(null);
+    setFileName("");
+    setImageError("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const onSubmit = async (data) => {
     try {
-      // upload the single image (if provided)
+      // Upload the single image (if provided)
       let imageUrl = "";
       if (data.imageFile) {
         imageUrl = await imageUpload(data.imageFile);
         if (!imageUrl) {
+          setImageError("ছবি আপলোড ব্যর্থ হয়েছে। আবার চেষ্টা করুন।");
           toast.error("ছবি আপলোড ব্যর্থ হয়েছে।");
           return;
         }
       } else {
+        setImageError("একটি পণ্যের ছবি যুক্ত করুন।");
         toast.error("একটি পণ্যের ছবি যুক্ত করুন।");
         return;
       }
 
-      // sanitize variants
+      // Sanitize variants
       const variants = (data.variants || [])
         .map((v) => ({
-          label: v.label?.trim(),
+          label: String(v.label || "").trim(),
           unit: v.unit,
           qty: Number(v.qty) || 0,
           price: Number(v.price) || 0,
-
           stock: Number(v.stock) || 0,
         }))
         .filter((v) => v.label && v.price > 0);
@@ -149,69 +173,105 @@ const AddProduct = () => {
         brand: data.brand?.trim() || null,
         originDistrict: data.originDistrict || null,
         description: data.description?.trim() || "",
-        image: imageUrl, // ← single image URL
+        image: imageUrl,
         variants,
         status: data.status,
         featured: !!data.featured,
-        orderCount: 0,
       };
 
       await axiosSecure.post("/add-product", payload);
+
       toast.success("পণ্য সফলভাবে যোগ হয়েছে!");
+      queryClient.invalidateQueries({ queryKey: ["products-admin"] });
+      queryClient.invalidateQueries({ queryKey: ["public-products"] });
+      queryClient.invalidateQueries({ queryKey: ["weekly-picks"] });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+
+      revokePreview();
       reset();
       setImagePreview(null);
+      setFileName("");
+      setImageError("");
       navigate("/dashboard/manage-products");
     } catch (err) {
       console.error(err);
-      toast.error("পণ্য যোগ করতে ব্যর্থ হয়েছে। আবার চেষ্টা করুন।");
+      toast.error(
+        err?.response?.data?.message ||
+          "পণ্য যোগ করতে ব্যর্থ হয়েছে। আবার চেষ্টা করুন।"
+      );
     }
   };
 
+  const handleRemoveVariant = (idx) => {
+    if (fields.length <= 1) return;
+    remove(idx);
+  };
+
   return (
-    <div className="max-w-7xl mx-auto p-4">
+    <div className="mx-auto w-full max-w-7xl">
       <SectionTitle heading="পণ্য যোগ করুন" />
+
+      <div className="mb-4">
+        <Link
+          to="/dashboard/manage-products"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#14532D] transition hover:underline"
+        >
+          <FiArrowLeft aria-hidden="true" />
+          পণ্য তালিকায় ফিরে যান
+        </Link>
+      </div>
 
       <form
         onSubmit={handleSubmit(onSubmit)}
-        className="bg-green-50/40 p-6 rounded-2xl border border-green-200 shadow-sm space-y-6"
+        className="space-y-6 rounded-2xl border border-[#14532D]/10 bg-white p-5 shadow-sm sm:p-6"
+        noValidate
       >
         {/* Basic info */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {/* Name */}
           <div>
-            <label className="hind-siliguri-medium text-sm text-gray-800">
-              পণ্যের নাম
+            <label htmlFor="add-name" className={labelClass}>
+              পণ্যের নাম <span className="text-red-500">*</span>
             </label>
             <input
-              {...register("name", { required: "পণ্যের নাম দিন" })}
-              className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600"
+              id="add-name"
+              {...register("name", {
+                required: "পণ্যের নাম দিন",
+                validate: (v) =>
+                  String(v || "").trim() ? true : "পণ্যের নাম দিন",
+              })}
+              aria-invalid={!!errors.name}
+              className={inputClass}
               placeholder="যেমন: কাটারিভোগ চাল"
             />
-            {errors.name && (
-              <p className="text-red-600 text-sm mt-1">{errors.name.message}</p>
-            )}
+            <FieldError>{errors.name?.message}</FieldError>
           </div>
 
           {/* Brand */}
           <div>
-            <label className="hind-siliguri-medium text-sm text-gray-800">
+            <label htmlFor="add-brand" className={labelClass}>
               ব্র্যান্ড/উৎপাদক (ঐচ্ছিক)
             </label>
             <input
+              id="add-brand"
               {...register("brand")}
-              className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600"
+              className={inputClass}
               placeholder="যেমন: পুষ্টি"
             />
           </div>
 
           {/* Category */}
           <div>
-            <label className="hind-siliguri-medium text-sm text-gray-800">
-              ক্যাটাগরি
+            <label htmlFor="add-category" className={labelClass}>
+              ক্যাটাগরি <span className="text-red-500">*</span>
             </label>
             <select
-              {...register("category", { required: "ক্যাটাগরি নির্বাচন করুন" })}
-              className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600"
+              id="add-category"
+              {...register("category", {
+                required: "ক্যাটাগরি নির্বাচন করুন",
+              })}
+              aria-invalid={!!errors.category}
+              className={inputClass}
             >
               <option value="">নির্বাচন করুন</option>
               {CATEGORY_OPTIONS.map((c) => (
@@ -220,22 +280,19 @@ const AddProduct = () => {
                 </option>
               ))}
             </select>
-            {errors.category && (
-              <p className="text-red-600 text-sm mt-1">
-                {errors.category.message}
-              </p>
-            )}
+            <FieldError>{errors.category?.message}</FieldError>
           </div>
 
           {/* Type */}
           <div>
-            <label className="hind-siliguri-medium text-sm text-gray-800">
+            <label htmlFor="add-type" className={labelClass}>
               টাইপ/ভ্যারিয়েন্ট ধরণ (ঐচ্ছিক)
             </label>
             <select
+              id="add-type"
               {...register("type")}
               disabled={!selectedCategory}
-              className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none disabled:bg-gray-100 focus:border-green-600"
+              className={`${inputClass} disabled:cursor-not-allowed disabled:bg-gray-100`}
             >
               <option value="">নির্বাচন করুন</option>
               {typeOptions.map((t) => (
@@ -248,12 +305,13 @@ const AddProduct = () => {
 
           {/* Origin */}
           <div>
-            <label className="hind-siliguri-medium text-sm text-gray-800">
+            <label htmlFor="add-origin" className={labelClass}>
               উৎস জেলা (ঐচ্ছিক)
             </label>
             <select
+              id="add-origin"
               {...register("originDistrict")}
-              className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600"
+              className={inputClass}
             >
               <option value="">নির্বাচন করুন</option>
               {ORIGIN_OPTIONS.map((o) => (
@@ -265,113 +323,132 @@ const AddProduct = () => {
           </div>
 
           {/* Status & Featured */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="hind-siliguri-medium text-sm text-gray-800">
+              <label htmlFor="add-status" className={labelClass}>
                 স্ট্যাটাস
               </label>
               <select
+                id="add-status"
                 {...register("status")}
-                className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600"
+                className={inputClass}
               >
-                <option value="active">Active</option>
-                <option value="draft">Draft</option>
+                <option value="active">সক্রিয়</option>
+                <option value="draft">খসড়া</option>
               </select>
             </div>
 
-            <label className="flex items-center gap-2 mt-7">
-              <input type="checkbox" {...register("featured")} />
-              <span className="text-sm text-gray-800">Featured</span>
+            <label className="flex cursor-pointer items-center gap-2 pt-1 sm:mt-7 sm:pt-0">
+              <input
+                type="checkbox"
+                {...register("featured")}
+                className="h-4 w-4 rounded border-[#14532D]/25 accent-[#14532D]"
+              />
+              <span className="text-sm text-[#14532D]/80">
+                ফিচার্ড (হোমপেজে দেখান)
+              </span>
             </label>
           </div>
         </div>
 
         {/* Description */}
         <div>
-          <label className="hind-siliguri-medium text-sm text-gray-800">
+          <label htmlFor="add-description" className={labelClass}>
             বিবরণ (ঐচ্ছিক)
           </label>
           <textarea
+            id="add-description"
             {...register("description")}
             rows={3}
-            className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600"
+            className={inputClass}
             placeholder="পণ্যের সংক্ষিপ্ত বিবরণ…"
           />
         </div>
 
-        {/* Single Image (better UI) */}
+        {/* Single Image */}
         <div>
-          <label
-            htmlFor="productImage"
-            className="hind-siliguri-medium text-sm text-gray-800"
+          <span
+            id="productImageLabel"
+            className={`${labelClass} mb-1.5`}
           >
-            পণ্যের ছবি
-          </label>
+            পণ্যের ছবি <span className="text-red-500">*</span>
+          </span>
 
-          {/* Clickable upload card */}
-          <label
-            htmlFor="productImage"
-            className="mt-1 block w-full cursor-pointer rounded-xl border border-dashed border-green-300 bg-white p-4 hover:bg-green-50 transition"
+          {/* Upload trigger (single button, no duplicate label association) */}
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            aria-labelledby="productImageLabel"
+            aria-describedby="productImageHelp"
+            className="flex w-full items-center gap-3 rounded-xl border border-dashed border-[#14532D]/25 bg-[#FAF6EC]/60 p-4 text-left transition hover:border-[#14532D]/45 hover:bg-[#FAF6EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D99A1A]"
           >
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-green-100">
-                {/* camera icon (svg) */}
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-5 w-5 text-green-700"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                >
-                  <path d="M9 2a1 1 0 0 0-.894.553L7.382 4H5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3h-2.382l-.724-1.447A1 1 0 0 0 15 2H9zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
-                </svg>
-              </div>
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#14532D]/10 text-[#14532D]"
+            >
+              <FiImage size={18} />
+            </span>
 
-              <div className="flex-1">
-                <p className="hind-siliguri-medium text-gray-800">
-                  ছবি বাছাই করুন{" "}
-                  <span className="text-gray-500">(JPG/PNG, &lt; 5MB)</span>
-                </p>
-                <p className="hind-siliguri-regular text-xs text-gray-500">
-                  ক্লিক করে আপলোড করুন। আপলোডের পর নিচে প্রিভিউ দেখাবে।
-                </p>
-              </div>
-
-              <span className="inline-flex items-center rounded-lg bg-green-600 px-3 py-1.5 text-white text-sm">
-                ফাইল নির্বাচন
+            <span className="min-w-0 flex-1">
+              <span className="hind-siliguri-medium block text-[#14532D]">
+                ছবি বাছাই করুন{" "}
+                <span className="font-normal text-[#14532D]/50">
+                  (JPG/PNG/WebP, সর্বোচ্চ 5MB)
+                </span>
               </span>
-            </div>
-          </label>
+              <span
+                id="productImageHelp"
+                className="block text-xs text-[#14532D]/55"
+              >
+                {fileName
+                  ? `নির্বাচিত ফাইল: ${fileName}`
+                  : "ক্লিক করে ছবি বাছাই করুন। আপলোডের পর নিচে প্রিভিউ দেখাবে।"}
+              </span>
+            </span>
 
-          {/* Hidden native input */}
+            <span className="inline-flex shrink-0 items-center rounded-lg bg-[#14532D] px-3 py-1.5 text-sm text-white">
+              ফাইল বাছাই
+            </span>
+          </button>
+
           <input
+            ref={fileInputRef}
             id="productImage"
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp"
             onChange={onImageChange}
             className="sr-only"
+            aria-labelledby="productImageLabel"
           />
 
-          {/* Preview + actions */}
+          {imageError && (
+            <p role="alert" className={errorClass}>
+              {imageError}
+            </p>
+          )}
+
           {imagePreview && (
-            <div className="mt-3 flex items-center gap-4">
+            <div className="mt-3 flex flex-wrap items-center gap-4">
               <img
                 src={imagePreview}
-                alt="product preview"
-                className="w-24 h-24 object-cover rounded-lg border"
+                alt="পণ্যের ছবির প্রিভিউ"
+                className="h-24 w-24 rounded-xl border border-[#14532D]/10 object-cover"
               />
               <div className="flex flex-wrap items-center gap-2">
-                <label
-                  htmlFor="productImage"
-                  className="cursor-pointer rounded-lg border border-green-300 px-3 py-1.5 text-sm hover:bg-green-50"
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-lg border border-[#14532D]/20 px-3 py-1.5 text-sm text-[#14532D] transition hover:bg-[#14532D]/5"
                 >
                   পরিবর্তন করুন
-                </label>
+                </button>
                 <button
                   type="button"
                   onClick={clearImage}
-                  className="rounded-lg border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-sm text-red-600 transition hover:bg-red-50"
                 >
-                  মুছে দিন
+                  <FiX size={14} aria-hidden="true" />
+                  ছবি সরান
                 </button>
               </div>
             </div>
@@ -380,10 +457,10 @@ const AddProduct = () => {
 
         {/* Variants */}
         <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="noto-serif-bengali-normal text-lg text-green-700">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <h3 className="noto-serif-bengali-normal text-lg text-[#14532D]">
               ভ্যারিয়েন্টসমূহ
-            </label>
+            </h3>
             <button
               type="button"
               onClick={() =>
@@ -395,105 +472,194 @@ const AddProduct = () => {
                   stock: 0,
                 })
               }
-              className="rounded-xl border border-green-300 px-3 py-1.5 text-sm hover:bg-green-50"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#14532D]/20 px-3 py-1.5 text-sm font-medium text-[#14532D] transition hover:bg-[#14532D]/5"
             >
-              + নতুন ভ্যারিয়েন্ট
+              <FiPlus aria-hidden="true" />
+              নতুন ভ্যারিয়েন্ট
             </button>
           </div>
 
-          <div className="space-y-3">
-            {fields.map((field, idx) => (
-              <div
-                key={field.id}
-                className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end bg-white p-3 rounded-xl border border-gray-200"
-              >
-                <div className="md:col-span-3">
-                  <label className="text-sm text-gray-700">লেবেল</label>
-                  <input
-                    {...register(`variants.${idx}.label`, {
-                      required: "লেবেল দিন",
-                    })}
-                    placeholder="যেমন: ১ কেজি / ৫ লিটার / ২৫ কেজি বস্তা"
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
-                  />
-                </div>
+          {fields.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#14532D]/20 bg-[#FAF6EC]/60 p-6 text-center text-sm text-[#14532D]/55">
+              কোনো ভ্যারিয়েন্ট নেই। অন্তত একটি ভ্যারিয়েন্ট যোগ করুন।
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {fields.map((field, idx) => (
+                <div
+                  key={field.id}
+                  className="grid grid-cols-1 items-start gap-3 rounded-xl border border-[#14532D]/10 bg-[#FAF6EC]/40 p-3 md:grid-cols-12"
+                >
+                  <div className="md:col-span-3">
+                    <label
+                      htmlFor={`variant-label-${idx}`}
+                      className="text-sm text-[#14532D]/70"
+                    >
+                      লেবেল <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id={`variant-label-${idx}`}
+                      {...register(`variants.${idx}.label`, {
+                        required: "লেবেল দিন",
+                        validate: (v) =>
+                          String(v || "").trim() ? true : "লেবেল দিন",
+                      })}
+                      placeholder="যেমন: ১ কেজি / ৫ লিটার"
+                      aria-invalid={!!errors?.variants?.[idx]?.label}
+                      className="mt-1 w-full rounded-lg border border-[#14532D]/15 bg-white px-3 py-2 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#D99A1A]/25"
+                    />
+                    <FieldError>
+                      {errors?.variants?.[idx]?.label?.message}
+                    </FieldError>
+                  </div>
 
-                <div className="md:col-span-2">
-                  <label className="text-sm text-gray-700">ইউনিট</label>
-                  <select
-                    {...register(`variants.${idx}.unit`)}
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
-                  >
-                    {UNIT_OPTIONS.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                  <div className="md:col-span-2">
+                    <label
+                      htmlFor={`variant-unit-${idx}`}
+                      className="text-sm text-[#14532D]/70"
+                    >
+                      ইউনিট
+                    </label>
+                    <select
+                      id={`variant-unit-${idx}`}
+                      {...register(`variants.${idx}.unit`)}
+                      className="mt-1 w-full rounded-lg border border-[#14532D]/15 bg-white px-3 py-2 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#D99A1A]/25"
+                    >
+                      {UNIT_OPTIONS.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                <div className="md:col-span-2">
-                  <label className="text-sm text-gray-700">পরিমাণ</label>
-                  <input
-                    type="number"
-                    step="any"
-                    {...register(`variants.${idx}.qty`, { min: 0 })}
-                    placeholder="1 / 0.5 / 25"
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
-                  />
-                </div>
+                  <div className="md:col-span-2">
+                    <label
+                      htmlFor={`variant-qty-${idx}`}
+                      className="text-sm text-[#14532D]/70"
+                    >
+                      পরিমাণ <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id={`variant-qty-${idx}`}
+                      type="number"
+                      step="any"
+                      {...register(`variants.${idx}.qty`, {
+                        valueAsNumber: true,
+                        required: "পরিমাণ দিন",
+                        min: {
+                          value: 0,
+                          message: "পরিমাণ ০ বা তার বেশি হতে হবে",
+                        },
+                      })}
+                      placeholder="1 / 0.5 / 25"
+                      aria-invalid={!!errors?.variants?.[idx]?.qty}
+                      className="mt-1 w-full rounded-lg border border-[#14532D]/15 bg-white px-3 py-2 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#D99A1A]/25"
+                    />
+                    <FieldError>
+                      {errors?.variants?.[idx]?.qty?.message}
+                    </FieldError>
+                  </div>
 
-                <div className="md:col-span-2">
-                  <label className="text-sm text-gray-700">দাম (৳)</label>
-                  <input
-                    type="number"
-                    step="any"
-                    {...register(`variants.${idx}.price`, {
-                      required: "দাম দিন",
-                      min: { value: 1, message: "দাম ১ টাকার বেশি হতে হবে" },
-                    })}
-                    placeholder="135"
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
-                  />
-                  {errors?.variants?.[idx]?.price && (
-                    <p className="text-red-600 text-xs mt-1">
-                      {errors.variants[idx].price.message}
-                    </p>
-                  )}
-                </div>
+                  <div className="md:col-span-2">
+                    <label
+                      htmlFor={`variant-price-${idx}`}
+                      className="text-sm text-[#14532D]/70"
+                    >
+                      দাম (৳) <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id={`variant-price-${idx}`}
+                      type="number"
+                      step="any"
+                      {...register(`variants.${idx}.price`, {
+                        valueAsNumber: true,
+                        required: "দাম দিন",
+                        min: {
+                          value: 1,
+                          message: "দাম কমপক্ষে ১ টাকা হতে হবে",
+                        },
+                      })}
+                      placeholder="135"
+                      aria-invalid={!!errors?.variants?.[idx]?.price}
+                      className="mt-1 w-full rounded-lg border border-[#14532D]/15 bg-white px-3 py-2 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#D99A1A]/25"
+                    />
+                    <FieldError>
+                      {errors?.variants?.[idx]?.price?.message}
+                    </FieldError>
+                  </div>
 
-                <div className="md:col-span-2">
-                  <label className="text-sm text-gray-700">স্টক</label>
-                  <input
-                    type="number"
-                    {...register(`variants.${idx}.stock`, { min: 0 })}
-                    placeholder="50"
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-green-600"
-                  />
-                </div>
+                  <div className="md:col-span-2">
+                    <label
+                      htmlFor={`variant-stock-${idx}`}
+                      className="text-sm text-[#14532D]/70"
+                    >
+                      স্টক <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id={`variant-stock-${idx}`}
+                      type="number"
+                      step="1"
+                      {...register(`variants.${idx}.stock`, {
+                        valueAsNumber: true,
+                        required: "স্টক দিন",
+                        min: {
+                          value: 0,
+                          message: "স্টক ০ বা তার বেশি হতে হবে",
+                        },
+                      })}
+                      placeholder="50"
+                      aria-invalid={!!errors?.variants?.[idx]?.stock}
+                      className="mt-1 w-full rounded-lg border border-[#14532D]/15 bg-white px-3 py-2 text-sm outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#D99A1A]/25"
+                    />
+                    <FieldError>
+                      {errors?.variants?.[idx]?.stock?.message}
+                    </FieldError>
+                  </div>
 
-                <div className="md:col-span-12 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => remove(idx)}
-                    className="text-sm text-red-600 hover:bg-red-50 border border-red-200 rounded-lg px-3 py-1.5"
-                  >
-                    মুছুন
-                  </button>
+                  <div className="flex justify-end md:col-span-1 md:pt-6">
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveVariant(idx)}
+                      disabled={fields.length <= 1}
+                      title={
+                        fields.length <= 1
+                          ? "অন্তত একটি ভ্যারিয়েন্ট থাকতে হবে"
+                          : "ভ্যারিয়েন্ট মুছুন"
+                      }
+                      aria-label={`ভ্যারিয়েন্ট ${idx + 1} মুছুন`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-sm text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                    >
+                      <FiTrash2 size={14} aria-hidden="true" />
+                      মুছুন
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Submit */}
-        <div className="pt-2 flex justify-center items-center">
+        <div className="flex flex-col-reverse items-center justify-end gap-3 border-t border-[#14532D]/10 pt-4 sm:flex-row">
+          <Link
+            to="/dashboard/manage-products"
+            className="w-full rounded-xl border border-[#14532D]/20 px-5 py-2.5 text-center text-sm font-medium text-[#14532D] transition hover:bg-[#14532D]/5 sm:w-auto"
+          >
+            বাতিল
+          </Link>
           <button
             type="submit"
             disabled={isSubmitting}
-            className="hind-siliguri-medium rounded-xl bg-green-600 hover:bg-green-700 text-white px-6 py-2.5 disabled:opacity-60"
+            className="hind-siliguri-medium inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#14532D] px-6 py-2.5 text-white transition hover:bg-[#14532D]/90 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D99A1A] sm:w-auto"
           >
-            {isSubmitting ? "যোগ হচ্ছে..." : "পণ্য যোগ করুন"}
+            {isSubmitting && (
+              <span
+                aria-hidden="true"
+                className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+              />
+            )}
+            {isSubmitting ? "যোগ হচ্ছে…" : "পণ্য যোগ করুন"}
           </button>
         </div>
       </form>

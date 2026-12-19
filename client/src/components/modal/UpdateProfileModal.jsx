@@ -1,8 +1,7 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import { TbFidgetSpinner } from "react-icons/tb";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import useAxiosSecure from "../../hooks/useAxiosSecure";
 import useAuth from "../../hooks/useAuth";
 import { imageUpload } from "../../utils/imageBBApi";
 import toast from "react-hot-toast";
@@ -14,55 +13,94 @@ import toast from "react-hot-toast";
  * - refetch?: optional parent refetch
  */
 
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
+const BD_PHONE_REGEX = /^(?:\+?880|0)1[3-9]\d{8}$/;
+
+const withCacheBust = (url, bust) =>
+  /^https?:\/\//i.test(url)
+    ? `${url}${url.includes("?") ? "&" : "?"}t=${bust}`
+    : url;
+
 const UpdateProfileModal = ({ open, onClose, profile, refetch }) => {
-  const axiosSecure = useAxiosSecure();
-  const { updateUserProfile } = useAuth();
+  const { updateUserProfile, user } = useAuth();
   const queryClient = useQueryClient();
 
-  const userId = profile?._id;
+  const userId = profile?._id || user?._id;
+  const userEmail = user?.email || profile?.email;
 
   // ---- Local form state ----
   const [form, setForm] = useState({
-    name: profile?.name || "",
-    phone: profile?.phone || "",
-    address: profile?.address || "",
+    name: "",
+    phone: "",
+    address: "",
+  });
+  const [baseline, setBaseline] = useState({
+    name: "",
+    phone: "",
+    address: "",
+    image: "",
   });
 
-  // `imageUrl` is the hosted URL we’ll save to DB
-  const [imageUrl, setImageUrl] = useState(profile?.image || "");
+  // `imageUrl` is the hosted URL we'll save to DB
+  const [imageUrl, setImageUrl] = useState("");
   // `imagePreview` is what <img> uses (can be blob: or http(s))
-  const [imagePreview, setImagePreview] = useState(profile?.image || "");
+  const [imagePreview, setImagePreview] = useState("");
+  const [cacheBust, setCacheBust] = useState(() => Date.now());
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
-  // keep track of last blob to revoke
+  // keep track of last blob to revoke and latest upload
   const lastBlobRef = useRef(null);
+  const uploadSeqRef = useRef(0);
+  const fileInputRef = useRef(null);
 
-  // Force re-fetch of http(s) images (not blob:)
-  const cacheBust = useMemo(() => Date.now(), []);
-  const withCacheBust = (url, bust) =>
-    /^https?:\/\//i.test(url)
-      ? `${url}${url.includes("?") ? "&" : "?"}t=${bust}`
-      : url;
+  const revokeBlob = () => {
+    if (lastBlobRef.current) {
+      URL.revokeObjectURL(lastBlobRef.current);
+      lastBlobRef.current = null;
+    }
+  };
 
-  // Sync when opened / profile changes
+  // Sync when opened / profile changes; refresh preview cache-bust on open
   useEffect(() => {
-    if (!open) return;
-    setForm({
+    if (!open) {
+      uploadSeqRef.current += 1;
+      revokeBlob();
+      setUploadingImg(false);
+      return;
+    }
+
+    const next = {
       name: profile?.name || "",
       phone: profile?.phone || "",
       address: profile?.address || "",
-    });
-    setImageUrl(profile?.image || "");
-    setImagePreview(profile?.image || "");
-  }, [open, profile]);
+      image: profile?.image || "",
+    };
+
+    revokeBlob();
+    uploadSeqRef.current += 1;
+    setForm({ name: next.name, phone: next.phone, address: next.address });
+    setBaseline(next);
+    setImageUrl(next.image);
+    setImagePreview(next.image);
+    setCacheBust(Date.now());
+    setUploadingImg(false);
+    setSubmitError("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }, [
+    open,
+    profile?._id,
+    profile?.name,
+    profile?.phone,
+    profile?.address,
+    profile?.image,
+  ]);
 
   // Revoke any leftover blob on unmount
   useEffect(() => {
     return () => {
-      if (lastBlobRef.current) {
-        URL.revokeObjectURL(lastBlobRef.current);
-        lastBlobRef.current = null;
-      }
+      revokeBlob();
     };
   }, []);
 
@@ -73,66 +111,82 @@ const UpdateProfileModal = ({ open, onClose, profile, refetch }) => {
 
   const handleImageChange = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      toast.error("শুধু JPG, PNG বা WebP ফরম্যাটের ছবি ব্যবহার করুন।");
+      return;
+    }
+    if (file.size > MAX_IMAGE_SIZE) {
+      toast.error("ছবির সাইজ ২MB এর কম হতে হবে।");
+      return;
+    }
+
+    const seq = uploadSeqRef.current + 1;
+    uploadSeqRef.current = seq;
+    const previousPreview = imagePreview;
 
     // Create preview blob and revoke the old one
     const blobUrl = URL.createObjectURL(file);
-    if (lastBlobRef.current) URL.revokeObjectURL(lastBlobRef.current);
+    revokeBlob();
     lastBlobRef.current = blobUrl;
     setImagePreview(blobUrl);
 
     try {
       setUploadingImg(true);
       const hosted = await imageUpload(file); // must return http(s) URL
+      if (seq !== uploadSeqRef.current) return;
       setImageUrl(hosted);
-      // switch preview to hosted (so we see the real URL), with cache-bust
-      setImagePreview(
-        `${hosted}${hosted.includes("?") ? "&" : "?"}t=${Date.now()}`
-      );
+      // show the hosted image with a fresh cache-bust query
+      setImagePreview(hosted);
+      setCacheBust(Date.now());
       // we can now revoke the temp blob
-      if (lastBlobRef.current) {
-        URL.revokeObjectURL(lastBlobRef.current);
-        lastBlobRef.current = null;
-      }
+      revokeBlob();
     } catch (err) {
       console.error(err);
-      toast.error("ছবি আপলোড করা যায়নি।");
-      // keep the previous preview (if any)
+      if (seq !== uploadSeqRef.current) return;
+      toast.error("ছবি আপলোড করা যায়নি। আবার চেষ্টা করুন।");
+      revokeBlob();
+      setImagePreview(previousPreview);
     } finally {
-      setUploadingImg(false);
+      if (seq === uploadSeqRef.current) {
+        setUploadingImg(false);
+      }
     }
   };
 
   // ---- Mutation: update profile ----
   const mutation = useMutation({
-    mutationFn: async (payload) => {
-      // 1) Firebase profile (displayName & photoURL)
-      await updateUserProfile(payload.name, payload.image);
-      // 2) Backend user doc (expect it to return updated user doc)
-      const { data } = await axiosSecure.patch(
-        `/user/update/${userId}`,
-        payload
-      );
-      return data;
-    },
+    mutationFn: (payload) => updateUserProfile(payload),
     onSuccess: (updated) => {
+      const updatedUser = updated || {};
+      const updatedId = updatedUser._id || userId;
+
       // Update caches so UI reflects instantly
-      queryClient.setQueryData(["user", userId], (old) => ({
+      queryClient.setQueryData(["profile", userEmail], (old) => ({
         ...(old || {}),
-        ...(updated || {}),
-        image: updated?.image
-          ? `${updated.image}${
-              updated.image.includes("?") ? "&" : "?"
-            }t=${Date.now()}`
-          : updated?.image,
+        ...updatedUser,
+      }));
+      queryClient.setQueryData(["user", updatedId], (old) => ({
+        ...(old || {}),
+        ...updatedUser,
       }));
 
       // Invalidate any other consumers of the profile
-      queryClient.invalidateQueries({ queryKey: ["me"], exact: false });
+      queryClient.invalidateQueries({
+        queryKey: ["profile", userEmail],
+        exact: false,
+      });
       queryClient.invalidateQueries({
         queryKey: ["user", userId],
         exact: false,
       });
+      queryClient.invalidateQueries({
+        queryKey: ["user", updatedId],
+        exact: false,
+      });
+      queryClient.invalidateQueries({ queryKey: ["me"], exact: false });
 
       refetch?.(); // in case parent holds other derived data
 
@@ -141,9 +195,23 @@ const UpdateProfileModal = ({ open, onClose, profile, refetch }) => {
     },
     onError: (err) => {
       console.error(err);
-      toast.error("প্রোফাইল আপডেট ব্যর্থ হয়েছে।");
+      const message =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.message ||
+        "প্রোফাইল আপডেট ব্যর্থ হয়েছে।";
+      setSubmitError(message);
+      toast.error(message);
     },
   });
+
+  const busy = mutation.isPending || uploadingImg;
+
+  const isDirty =
+    form.name !== baseline.name ||
+    form.phone !== baseline.phone ||
+    form.address !== baseline.address ||
+    imageUrl !== baseline.image;
 
   const handleUpdate = (e) => {
     e.preventDefault();
@@ -151,19 +219,38 @@ const UpdateProfileModal = ({ open, onClose, profile, refetch }) => {
       toast("ছবি আপলোড হচ্ছে… একটু অপেক্ষা করুন।");
       return;
     }
+    if (mutation.isPending) return;
+
+    const trimmedName = form.name.trim();
+    if (!trimmedName) {
+      toast.error("নাম অবশ্যই দিতে হবে।");
+      return;
+    }
+
+    const phoneForCheck = form.phone.replace(/[\s-]/g, "");
+    if (phoneForCheck && !BD_PHONE_REGEX.test(phoneForCheck)) {
+      toast.error("সঠিক বাংলাদেশি ফোন নম্বর দিন (যেমন: 017XXXXXXXX)।");
+      return;
+    }
+
+    setSubmitError("");
     mutation.mutate({
-      name: form.name,
+      name: trimmedName,
       image: imageUrl,
-      phone: form.phone,
-      address: form.address,
+      phone: form.phone.trim(),
+      address: form.address.trim(),
     });
   };
 
-  const busy = mutation.isLoading || uploadingImg;
-
   return (
     <Transition show={open} as={Fragment}>
-      <Dialog as="div" className="relative z-[100]" onClose={onClose}>
+      <Dialog
+        as="div"
+        className="relative z-[100]"
+        onClose={() => {
+          if (!busy) onClose();
+        }}
+      >
         {/* Backdrop */}
         <Transition.Child
           as={Fragment}
@@ -203,12 +290,12 @@ const UpdateProfileModal = ({ open, onClose, profile, refetch }) => {
                   <div className="space-y-5">
                     {/* Avatar + uploader */}
                     <div className="flex flex-col items-center gap-3">
-                      <div className="w-24 h-24 rounded-full bg-gray-100 border overflow-hidden shadow">
+                      <div className="h-24 w-24 overflow-hidden rounded-full border bg-gray-100 shadow">
                         {imagePreview ? (
                           <img
                             src={withCacheBust(imagePreview, cacheBust)}
-                            alt="avatar"
-                            className="w-full h-full object-cover"
+                            alt="প্রোফাইল ছবির প্রিভিউ"
+                            className="h-full w-full object-cover"
                             referrerPolicy="no-referrer"
                             onError={(e) => {
                               // fallback (keeps circle)
@@ -217,68 +304,107 @@ const UpdateProfileModal = ({ open, onClose, profile, refetch }) => {
                             }}
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-gray-400 text-sm">
-                            No Image
+                          <div className="flex h-full w-full items-center justify-center text-sm text-gray-400">
+                            ছবি নেই
                           </div>
                         )}
                       </div>
 
                       <label
-                        htmlFor="photo"
-                        className="cursor-pointer hind-siliguri-medium rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-green-50 hover:border-green-400 transition"
+                        htmlFor="update-profile-photo"
+                        className={`hind-siliguri-medium rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 transition hover:border-green-400 hover:bg-green-50 ${
+                          busy
+                            ? "cursor-not-allowed opacity-60"
+                            : "cursor-pointer"
+                        }`}
                       >
                         {uploadingImg ? "আপলোড হচ্ছে…" : "ছবি বাছাই করুন"}
                       </label>
                       <input
-                        id="photo"
+                        ref={fileInputRef}
+                        id="update-profile-photo"
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp"
                         onChange={handleImageChange}
+                        disabled={busy}
                         className="sr-only"
                       />
+                      <p className="hind-siliguri-regular text-xs text-gray-500">
+                        JPG/PNG/WebP • সর্বোচ্চ ২MB
+                      </p>
                     </div>
 
                     {/* Name */}
                     <div>
-                      <label className="hind-siliguri-medium text-sm text-gray-800">
+                      <label
+                        htmlFor="update-profile-name"
+                        className="hind-siliguri-medium text-sm text-gray-800"
+                      >
                         নাম
                       </label>
                       <input
+                        id="update-profile-name"
                         name="name"
                         value={form.name}
                         onChange={onChange}
-                        className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600 hind-siliguri-regular"
+                        disabled={busy}
+                        required
+                        autoComplete="name"
+                        className="hind-siliguri-regular mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600 disabled:bg-gray-50"
                         placeholder="আপনার নাম"
                       />
                     </div>
 
                     {/* Phone + Address */}
-                    <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label className="hind-siliguri-medium text-sm text-gray-800">
+                        <label
+                          htmlFor="update-profile-phone"
+                          className="hind-siliguri-medium text-sm text-gray-800"
+                        >
                           ফোন
                         </label>
                         <input
+                          id="update-profile-phone"
                           name="phone"
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
                           value={form.phone}
                           onChange={onChange}
-                          className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600 hind-siliguri-regular"
-                          placeholder="ফোন নম্বর"
+                          disabled={busy}
+                          className="hind-siliguri-regular mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600 disabled:bg-gray-50"
+                          placeholder="017XXXXXXXX"
                         />
                       </div>
                       <div>
-                        <label className="hind-siliguri-medium text-sm text-gray-800">
+                        <label
+                          htmlFor="update-profile-address"
+                          className="hind-siliguri-medium text-sm text-gray-800"
+                        >
                           ঠিকানা
                         </label>
                         <input
+                          id="update-profile-address"
                           name="address"
+                          autoComplete="street-address"
                           value={form.address}
                           onChange={onChange}
-                          className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600 hind-siliguri-regular"
+                          disabled={busy}
+                          className="hind-siliguri-regular mt-1 w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 outline-none focus:border-green-600 disabled:bg-gray-50"
                           placeholder="আপনার ঠিকানা"
                         />
                       </div>
                     </div>
+
+                    {submitError && (
+                      <p
+                        role="alert"
+                        className="hind-siliguri-regular rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                      >
+                        {submitError}
+                      </p>
+                    )}
                   </div>
 
                   {/* Footer actions */}
@@ -286,15 +412,15 @@ const UpdateProfileModal = ({ open, onClose, profile, refetch }) => {
                     <button
                       type="button"
                       onClick={onClose}
-                      className="hind-siliguri-medium rounded-xl border border-gray-300 px-4 py-2 hover:bg-gray-50"
+                      className="hind-siliguri-medium rounded-xl border border-gray-300 px-4 py-2 hover:bg-gray-50 disabled:opacity-60"
                       disabled={busy}
                     >
                       বাতিল
                     </button>
                     <button
                       type="submit"
-                      disabled={busy}
-                      className="hind-siliguri-medium rounded-xl bg-green-600 hover:bg-green-700 text-white px-4 py-2 inline-flex items-center gap-2 disabled:opacity-60"
+                      disabled={busy || !isDirty}
+                      className="hind-siliguri-medium inline-flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {busy ? (
                         <>

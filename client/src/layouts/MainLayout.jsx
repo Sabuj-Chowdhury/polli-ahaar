@@ -4,17 +4,17 @@ import Footer from "../components/footer/Footer";
 
 const MainLayout = () => {
   return (
-    <main className="overflow-x-hidden">
-      {/* navbar */}
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-brand-cream text-brand-ink">
+      {/* Navbar renders the sticky <header> landmark */}
       <Navbar />
 
-      {/* outlet */}
-      <div className="min-h-[calc(100vh-353px)]">
+      {/* Page content */}
+      <main className="flex-1">
         <Outlet />
-      </div>
-      {/* footer */}
+      </main>
+
       <Footer />
-    </main>
+    </div>
   );
 };
 

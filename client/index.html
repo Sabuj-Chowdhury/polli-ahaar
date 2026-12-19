@@ -1,27 +1,278 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="bn">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./src/assets/logo.jpg" />
-
-    <!-- Google fonts  -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Serif+Bengali:wght@100..900&display=swap"
-      rel="stylesheet"
-    />
-
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>পল্লি আহার</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#14532D" />
+
+    <!-- Google fonts: Noto Serif Bengali (display) + Hind Siliguri (body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <title>আদি স্বাদ</title>
+    <meta
+      name="description"
+      content="আদি স্বাদ — খাঁটি মধু, দেশি চাল, ঘি ও মশলার বিশ্বস্ত সংগ্রহ। গ্রামীণ স্বাদের আসল ঠিকানা, এখন ঘরে বসেই।"
+    />
+
+    <!-- Open Graph / social sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="bn_BD" />
+    <meta property="og:site_name" content="আদি স্বাদ" />
+    <meta property="og:title" content="আদি স্বাদ" />
+    <meta
+      property="og:description"
+      content="আদি স্বাদ — খাঁটি মধু, দেশি চাল, ঘি ও মশলার বিশ্বস্ত সংগ্রহ। গ্রামীণ স্বাদের আসল ঠিকানা, এখন ঘরে বসেই।"
+    />
+    <meta property="og:image" content="/src/assets/logo-stacked.png" />
+    <meta property="og:image:alt" content="আদি স্বাদ লোগো" />
+
+    <!-- Twitter card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="আদি স্বাদ" />
+    <meta
+      name="twitter:description"
+      content="আদি স্বাদ — খাঁটি মধু, দেশি চাল, ঘি ও মশলার বিশ্বস্ত সংগ্রহ। গ্রামীণ স্বাদের আসল ঠিকানা, এখন ঘরে বসেই।"
+    />
+    <meta name="twitter:image" content="/src/assets/logo-stacked.png" />
+
+    <!-- Static first-load splash (renders before React/JS loads) -->
+    <style>
+      html,
+      body {
+        background-color: #faf6ec;
+      }
+      #app-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: radial-gradient(
+          circle at 50% 38%,
+          #fffdf7 0%,
+          #faf6ec 52%,
+          #f2e8d2 100%
+        );
+        color: #2a2118;
+        text-align: center;
+        font-family: "Hind Siliguri", ui-sans-serif, system-ui, -apple-system,
+          "Segoe UI", sans-serif;
+        transition: opacity 0.4s ease, visibility 0.4s ease;
+      }
+      #app-splash.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .app-splash__content {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        max-width: 320px;
+      }
+      .app-splash__badge {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 128px;
+        height: 128px;
+        margin-bottom: 10px;
+      }
+      .app-splash__badge::before {
+        content: "";
+        position: absolute;
+        inset: 8px;
+        border-radius: 9999px;
+        background: radial-gradient(
+          circle,
+          rgba(217, 154, 26, 0.22) 0%,
+          rgba(250, 246, 236, 0) 70%
+        );
+        animation: splash-glow 2.4s ease-in-out infinite;
+      }
+      .app-splash__ring {
+        position: absolute;
+        border-radius: 9999px;
+        border: 2px solid transparent;
+      }
+      .app-splash__ring--outer {
+        inset: 2px;
+        border-top-color: #16a34a;
+        border-right-color: rgba(217, 154, 26, 0.55);
+        animation: splash-spin 1.6s linear infinite;
+      }
+      .app-splash__ring--inner {
+        inset: 14px;
+        border-bottom-color: #d99a1a;
+        border-left-color: rgba(20, 83, 45, 0.35);
+        animation: splash-spin 2.2s linear infinite reverse;
+      }
+      .app-splash__logo {
+        position: relative;
+        width: 68px;
+        height: 68px;
+        object-fit: contain;
+        border-radius: 9999px;
+        background: #fffdf7;
+        padding: 6px;
+        box-shadow: 0 12px 30px -10px rgba(20, 83, 45, 0.35);
+        animation: splash-pulse 2s ease-in-out infinite;
+      }
+      .app-splash__brand {
+        margin: 0;
+        font-family: "Noto Serif Bengali", ui-serif, Georgia, serif;
+        font-weight: 800;
+        font-size: 2rem;
+        line-height: 1.3;
+        letter-spacing: 0.01em;
+        color: #14532d;
+        animation: splash-rise 0.6s ease-out both;
+      }
+      .app-splash__tagline {
+        margin: 0;
+        font-size: 0.9rem;
+        letter-spacing: 0.02em;
+        color: #6b5b47;
+        animation: splash-rise 0.6s ease-out 0.12s both;
+      }
+      .app-splash__bar {
+        position: relative;
+        overflow: hidden;
+        width: 168px;
+        height: 4px;
+        margin-top: 16px;
+        border-radius: 9999px;
+        background: rgba(20, 83, 45, 0.12);
+      }
+      .app-splash__bar span {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 45%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #16a34a, #d99a1a);
+        animation: splash-bar 1.3s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+      }
+      .app-splash__noscript {
+        position: absolute;
+        right: 16px;
+        bottom: 16px;
+        left: 16px;
+        margin: 0 auto;
+        max-width: 420px;
+        padding: 10px 14px;
+        border: 1px solid #e7d9b8;
+        border-radius: 12px;
+        background: #fffdf7;
+        color: #6b5b47;
+        font-size: 0.85rem;
+        line-height: 1.6;
+      }
+      @keyframes splash-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes splash-pulse {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.06);
+        }
+      }
+      @keyframes splash-glow {
+        0%,
+        100% {
+          opacity: 0.6;
+          transform: scale(0.94);
+        }
+        50% {
+          opacity: 1;
+          transform: scale(1.06);
+        }
+      }
+      @keyframes splash-bar {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(240%);
+        }
+      }
+      @keyframes splash-rise {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .app-splash__ring,
+        .app-splash__logo,
+        .app-splash__badge::before,
+        .app-splash__bar span,
+        .app-splash__brand,
+        .app-splash__tagline {
+          animation: none !important;
+        }
+        .app-splash__bar span {
+          width: 100%;
+          opacity: 0.7;
+        }
+        #app-splash {
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
   </head>
-  <body>
+  <body style="background-color: #faf6ec">
+    <div
+      id="app-splash"
+      class="app-splash"
+      role="status"
+      aria-live="polite"
+      aria-label="আদি স্বাদ লোড হচ্ছে"
+    >
+      <div class="app-splash__content">
+        <div class="app-splash__badge" aria-hidden="true">
+          <span class="app-splash__ring app-splash__ring--outer"></span>
+          <span class="app-splash__ring app-splash__ring--inner"></span>
+          <img
+            src="/favicon.svg"
+            alt=""
+            width="68"
+            height="68"
+            class="app-splash__logo"
+          />
+        </div>
+        <p class="app-splash__brand">আদি স্বাদ</p>
+        <p class="app-splash__tagline">গ্রামীণ স্বাদ, খাঁটি পণ্য</p>
+        <div class="app-splash__bar" aria-hidden="true"><span></span></div>
+        <span class="sr-only" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap">লোড হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন…</span>
+      </div>
+      <noscript>
+        <p class="app-splash__noscript">
+          ওয়েবসাইটটি ব্যবহার করতে অনুগ্রহ করে আপনার ব্রাউজারে জাভাস্ক্রিপ্ট চালু
+          করুন।
+        </p>
+      </noscript>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

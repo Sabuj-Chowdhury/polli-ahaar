@@ -1,5 +1,5 @@
 // src/hooks/useAdmin.js
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import useAuth from "./useAuth";
 import useAxiosSecure from "./useAxiosSecure";
@@ -25,59 +25,70 @@ const writeCached = (email, val) => {
   }
 };
 
-const clearCached = (email) => {
+const clearAllCached = () => {
   try {
-    localStorage.removeItem(LS_KEY(email));
+    localStorage.removeItem("is_admin");
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith("is_admin")) keys.push(key);
+    }
+    keys.forEach((key) => localStorage.removeItem(key));
   } catch {
     /* ignore */
   }
 };
 
 const useAdmin = () => {
-  const { user, loading: authLoading } = useAuth();
+  const { user, token, loading: authLoading } = useAuth();
   const axiosSecure = useAxiosSecure();
 
-  // read token once; refetch when email changes
-  const token = useMemo(
-    () => localStorage.getItem("token") || "",
-    [user?.email]
-  );
-
   const email = user?.email || "";
+  const authToken = token || "";
 
-  // seed from localStorage for instant UI (no “Login”→“Avatar” role flicker)
-  const initial = readCached(email);
+  // seed from localStorage for instant UI (no "Login" → "Avatar" role flicker)
+  const initial = email && authToken ? readCached(email) : undefined;
 
-  const { data, isLoading, isFetching, error, refetch } = useQuery({
-    queryKey: ["isAdmin", email, token],
-    enabled: !!email && !!token && !authLoading,
-    // If we have a cached value, show it immediately and then update in background
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["isAdmin", email, authToken],
+    enabled: !!email && !!authToken && !authLoading,
     initialData: initial,
+    // Mark the localStorage seed as stale so React Query revalidates immediately
+    initialDataUpdatedAt: initial !== undefined ? 0 : undefined,
     placeholderData: initial,
     staleTime: 5 * 60 * 1000, // 5 min
     gcTime: 30 * 60 * 1000, // 30 min
     refetchOnWindowFocus: false,
     retry: false,
     queryFn: async () => {
-      const res = await axiosSecure.get(`/user/admin/${email}`);
-      return Boolean(res?.data?.admin);
+      try {
+        const res = await axiosSecure.get(
+          `/user/admin/${encodeURIComponent(email)}`
+        );
+        return Boolean(res?.data?.admin);
+      } catch (err) {
+        const status = err?.response?.status;
+        if (status === 401 || status === 403) {
+          return false;
+        }
+        throw err;
+      }
     },
   });
 
-  // keep localStorage in sync with the latest answer
+  // keep localStorage in sync with the latest answer; clear it on logout
   useEffect(() => {
-    if (!email) {
-      // user logged out → clear all cached flags
-      clearCached(email);
+    if (!email || !authToken) {
+      clearAllCached();
       return;
     }
-    if (typeof data !== "undefined") {
+    if (typeof data === "boolean") {
       writeCached(email, data);
     }
-  }, [email, data]);
+  }, [email, authToken, data]);
 
-  const adminLoading = authLoading || isLoading || isFetching;
-  const isAdmin = Boolean(data);
+  const adminLoading = authLoading || (isLoading && data === undefined);
+  const isAdmin = !!email && !!authToken && Boolean(data);
 
   return { isAdmin, isLoading: adminLoading, error, refetch };
 };

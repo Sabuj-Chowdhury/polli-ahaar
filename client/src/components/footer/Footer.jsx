@@ -1,175 +1,202 @@
-// src/components/Footer.jsx
+// src/components/footer/Footer.jsx
 import { Link } from "react-router";
-import { motion } from "motion/react";
+import useBranding from "../../hooks/useBranding";
 import {
   FaFacebookF,
-  FaInstagram,
   FaWhatsapp,
   FaMapMarkerAlt,
   FaPhoneAlt,
   FaEnvelope,
 } from "react-icons/fa";
 
+const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61597418947513";
+const WHATSAPP_URL = "https://wa.me/8801887640827";
+const PHONE_NUMBER = "+880 1887-640827";
+const PHONE_HREF = "tel:+8801887640827";
+const EMAIL = "info@aadiswad.com";
+const ADDRESS =
+  "দোকান নং ১, দস্ত মোহাম্মদ বিল্ডিং, ৫৩/এ কাজেম আলী বাই লেন, খলিফাপট্টি, চট্টগ্রাম";
+
+const NAV_LINKS = [
+  { to: "/", label: "হোম" },
+  { to: "/all-products", label: "পণ্যসমূহ" },
+  { to: "/about", label: "আমাদের সম্পর্কে" },
+  { to: "/contact", label: "যোগাযোগ" },
+];
+
 const Footer = () => {
+  const { branding, assets } = useBranding();
+  const year = new Date().getFullYear();
+
   return (
-    <footer className="relative bg-gradient-to-b from-green-50 via-green-100 to-green-50 text-gray-800">
+    <footer className="border-t border-brand-border bg-brand-cream text-brand-ink">
       {/* Top CTA band */}
-      <div className="border-b border-green-200">
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
-          transition={{ type: "spring", stiffness: 180, damping: 20 }}
-          className="mx-auto max-w-7xl px-4 py-8 sm:py-10 flex flex-col sm:flex-row items-center justify-between gap-4"
-        >
-          <div className="text-center sm:text-left">
-            <h2 className="noto-serif-bengali-normal text-2xl">
+      <div className="border-b border-brand-border bg-brand-secondary/60">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-8 text-center sm:flex-row sm:py-10 sm:text-left">
+          <div>
+            <h2 className="noto-serif-bengali-normal text-2xl text-brand-forest">
               আমাদের ফেসবুক পরিবারে যোগ দিন
             </h2>
-            <p className="hind-siliguri-regular mt-1 text-sm text-gray-600">
+            <p className="hind-siliguri-regular mt-1 text-sm text-brand-neutral-600">
               নতুন অফার ও আপডেট জানতে আমাদের ফলো করুন।
             </p>
           </div>
 
-          <motion.a
-            href="https://www.facebook.com/PalliAharChittagong"
+          <a
+            href={FACEBOOK_URL}
             target="_blank"
             rel="noopener noreferrer"
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.98 }}
-            className="hind-siliguri-semibold inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-green-600 to-emerald-600 px-5 py-3 text-white text-sm shadow-sm hover:shadow-md transition"
-            aria-label="ফেসবুক পেজ ফলো করুন"
+            className="hind-siliguri-semibold inline-flex items-center gap-2 rounded-xl bg-brand-forest px-5 py-3 text-sm text-white shadow-sm transition-colors hover:bg-brand-forest/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2"
+            aria-label="ফেসবুক পেজ ফলো করুন (নতুন ট্যাবে খুলবে)"
             title="ফেসবুক পেজ ফলো করুন"
           >
-            <FaFacebookF /> ফেসবুক পেজ ফলো করুন
-          </motion.a>
-        </motion.div>
+            <FaFacebookF aria-hidden="true" />
+            ফেসবুক পেজ ফলো করুন
+          </a>
+        </div>
       </div>
 
       {/* Main footer */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: "-60px" }}
-        transition={{ type: "spring", stiffness: 180, damping: 20 }}
-        className="mx-auto max-w-7xl px-4 py-12 sm:py-16"
-      >
-        <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:py-16">
+        <div className="grid grid-cols-1 gap-9 sm:grid-cols-2 lg:grid-cols-3 lg:gap-10">
           {/* Brand / About */}
           <div>
-            <h2 className="noto-serif-bengali-normal text-xl">পল্লী আহার</h2>
-            <p className="hind-siliguri-regular mt-3 text-sm leading-7 text-gray-700">
-              খাঁটি মধু, দেশি চাল, ঘি ও মশলা—গ্রামীণ স্বাদের আসল ঠিকানা। বিশুদ্ধ
-              ও নিরাপদ খাদ্য, সারা দেশে ডেলিভারি।
+            <Link
+              to="/"
+              className="inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2"
+              aria-label={`${branding.brandNameBn} — হোম`}
+            >
+              <img
+                src={assets.horizontal}
+                alt={branding.brandNameBn}
+                width={1016}
+                height={460}
+                className="h-16 w-auto"
+              />
+            </Link>
+            <p className="hind-siliguri-regular mt-3 max-w-sm text-sm leading-7 text-brand-neutral-600">
+              {branding.footerDescription}
             </p>
 
             {/* Social */}
-            <div className="mt-4 flex items-center gap-3">
-              <IconLink
-                href="https://www.facebook.com/PalliAharChittagong"
-                label="Facebook"
-              >
-                <FaFacebookF />
-              </IconLink>
-              <IconLink href="https://instagram.com" label="Instagram">
-                <FaInstagram />
-              </IconLink>
-              <IconLink href="https://wa.me/8801887640827" label="WhatsApp">
-                <FaWhatsapp />
-              </IconLink>
-            </div>
+            <nav aria-label="সোশ্যাল মিডিয়া" className="mt-4">
+              <ul className="flex items-center gap-3">
+                <li>
+                  <IconLink
+                    href={FACEBOOK_URL}
+                    label="ফেসবুক পেজ (নতুন ট্যাবে খুলবে)"
+                  >
+                    <FaFacebookF aria-hidden="true" />
+                  </IconLink>
+                </li>
+                <li>
+                  <IconLink
+                    href={WHATSAPP_URL}
+                    label="হোয়াটসঅ্যাপে যোগাযোগ করুন (নতুন ট্যাবে খুলবে)"
+                  >
+                    <FaWhatsapp aria-hidden="true" />
+                  </IconLink>
+                </li>
+              </ul>
+            </nav>
           </div>
 
           {/* Navigation */}
-          <div>
-            <h3 className="noto-serif-bengali-normal text-lg">নেভিগেশন</h3>
-            <ul className="mt-3 space-y-2">
-              <li>
-                <NavLink to="/">হোম</NavLink>
-              </li>
-              <li>
-                <NavLink to="/all-products">পণ্যসমূহ</NavLink>
-                {/* If your route is /all-products, change to to="/all-products" */}
-              </li>
-              <li>
-                <NavLink to="/about">আমাদের সম্পর্কে</NavLink>
-              </li>
-              <li>
-                <NavLink to="/contact">যোগাযোগ</NavLink>
-              </li>
+          <nav aria-labelledby="footer-nav-heading">
+            <h3
+              id="footer-nav-heading"
+              className="noto-serif-bengali-normal text-lg text-brand-forest"
+            >
+              নেভিগেশন
+            </h3>
+            <ul className="mt-3 space-y-2.5">
+              {NAV_LINKS.map((item) => (
+                <li key={item.to}>
+                  <Link
+                    to={item.to}
+                    className="hind-siliguri-regular inline-block rounded-md text-sm text-brand-ink/85 transition-colors hover:text-brand-forest hover:underline hover:underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2"
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
-          </div>
+          </nav>
 
           {/* Contact Info */}
           <div>
-            <h3 className="noto-serif-bengali-normal text-lg">যোগাযোগ</h3>
-            <div className="mt-3 space-y-3 text-sm">
-              <p className="hind-siliguri-regular flex items-start gap-2 text-gray-700">
-                <FaMapMarkerAlt className="mt-1 text-green-700" />
-                দোকান নং ১, দস্ত মোহাম্মদ বিল্ডিং, ৫৩/এ কাজেম আলী বাই লেন,
-                খলিফাপট্টি, চট্টগ্রাম
+            <h3 className="noto-serif-bengali-normal text-lg text-brand-forest">
+              যোগাযোগ
+            </h3>
+            <address className="mt-3 space-y-3 text-sm not-italic">
+              <p className="hind-siliguri-regular flex items-start gap-2.5 leading-7 text-brand-neutral-600">
+                <FaMapMarkerAlt
+                  className="mt-1.5 shrink-0 text-brand-forest"
+                  aria-hidden="true"
+                />
+                <span>{ADDRESS}</span>
               </p>
-              <p className="hind-siliguri-regular flex items-center gap-2">
-                <FaPhoneAlt className="text-green-700" />
+              <p className="hind-siliguri-regular flex items-center gap-2.5">
+                <FaPhoneAlt
+                  className="shrink-0 text-brand-forest"
+                  aria-hidden="true"
+                />
                 <a
-                  href="tel:+8801887640827"
-                  className="hover:text-green-700 transition"
+                  href={PHONE_HREF}
+                  className="rounded-md text-brand-ink transition-colors hover:text-brand-forest hover:underline hover:underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2"
                 >
-                  +880 1887-640827
+                  {PHONE_NUMBER}
                 </a>
               </p>
-              <p className="hind-siliguri-regular flex items-center gap-2">
-                <FaEnvelope className="text-green-700" />
+              <p className="hind-siliguri-regular flex items-center gap-2.5">
+                <FaEnvelope
+                  className="shrink-0 text-brand-forest"
+                  aria-hidden="true"
+                />
                 <a
-                  href="mailto:info@polliahar.com"
-                  className="hover:text-green-700 transition"
+                  href={`mailto:${EMAIL}`}
+                  className="rounded-md break-all text-brand-ink transition-colors hover:text-brand-forest hover:underline hover:underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2"
                 >
-                  info@polliahar.com
+                  {EMAIL}
                 </a>
               </p>
-            </div>
+            </address>
           </div>
         </div>
 
         {/* Bottom bar */}
-        <div className="mt-10 border-t border-green-200 pt-6 text-center">
-          <p className="hind-siliguri-regular text-xs text-gray-600">
-            © {new Date().getFullYear()} পল্লী আহার — সর্বস্বত্ব সংরক্ষিত।
+        <div className="mt-10 flex flex-col items-center gap-2 border-t border-brand-border pt-6 text-center">
+          <p className="hind-siliguri-regular text-xs text-brand-neutral-600">
+            © {year} {branding.brandNameBn} — সর্বস্বত্ব সংরক্ষিত।
+          </p>
+          <p className="hind-siliguri-regular text-xs text-brand-neutral-600">
+            Developed by{" "}
+            <a
+              href="https://sabuj-chowdhury-portfolio.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hind-siliguri-semibold inline-block rounded-md text-brand-forest underline-offset-4 transition-colors hover:text-brand-leaf hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2"
+            >
+              Sabuj Chowdhury
+            </a>
           </p>
         </div>
-      </motion.div>
+      </div>
     </footer>
   );
 };
 
-const NavLink = ({ to, children }) => (
-  <motion.div
-    whileHover={{ x: 2 }}
-    whileTap={{ scale: 0.98 }}
-    className="inline-block"
-  >
-    <Link
-      to={to}
-      className="hind-siliguri-regular text-sm hover:text-green-700 transition"
-    >
-      {children}
-    </Link>
-  </motion.div>
-);
-
 const IconLink = ({ href, label, children }) => (
-  <motion.a
+  <a
     href={href}
     target="_blank"
     rel="noopener noreferrer"
     aria-label={label}
-    whileHover={{ y: -2 }}
-    whileTap={{ scale: 0.96 }}
-    className="group inline-flex h-9 w-9 items-center justify-center rounded-full border border-green-200 bg-white hover:bg-green-600 hover:text-white transition"
+    title={label}
+    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-brand-border bg-brand-surface text-brand-forest transition-colors hover:border-brand-forest hover:bg-brand-forest hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2"
   >
     {children}
-    <span className="sr-only">{label}</span>
-  </motion.a>
+  </a>
 );
 
 export default Footer;

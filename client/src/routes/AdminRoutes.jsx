@@ -14,7 +14,11 @@ const AdminRoutes = ({ children }) => {
   if (user && isAdmin) {
     return children;
   }
-  return <Navigate to="/" state={{ from: location }} replace></Navigate>;
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+  // Logged-in non-admin (or admin check failed) — fallback redirect, no loops
+  return <Navigate to="/" replace />;
 };
 
 export default AdminRoutes;
