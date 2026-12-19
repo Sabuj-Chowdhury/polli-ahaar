@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node index.js",
     "seed:admin": "node scripts/seedAdmin.js",
+    "set:password": "node scripts/setPassword.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

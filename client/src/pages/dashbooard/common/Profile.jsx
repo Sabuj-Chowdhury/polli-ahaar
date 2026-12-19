@@ -9,12 +9,14 @@ import {
   FiRefreshCw,
   FiAlertTriangle,
   FiUser,
+  FiLock,
 } from "react-icons/fi";
 import useAuth from "../../../hooks/useAuth";
 import useAxiosSecure from "../../../hooks/useAxiosSecure";
 import LoadingSpinner from "../../../components/spinner/LoadingSpinner";
 import SectionTitle from "../../../components/sectionTitle/SectionTitle";
 import UpdateProfileModal from "../../../components/modal/UpdateProfileModal";
+import ChangePasswordModal from "../../../components/modal/ChangePasswordModal";
 
 const ROLE_LABELS = {
   admin: "অ্যাডমিন",
@@ -66,6 +68,7 @@ const Profile = () => {
   const queryClient = useQueryClient();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
   const email = user?.email || "";
   const queryKey = ["profile", email];
@@ -280,21 +283,32 @@ const Profile = () => {
               </div>
             </div>
 
-            {/* Update Button */}
-            <button
-              type="button"
-              onClick={handleModalOpen}
-              disabled={!canEdit || isFetching}
-              title={
-                canEdit
-                  ? "প্রোফাইল আপডেট করুন"
-                  : "প্রোফাইল তথ্য লোড না হওয়া পর্যন্ত আপডেট করা যাবে না"
-              }
-              className="hind-siliguri-medium mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-[#14532D] px-6 py-2.5 text-white shadow-sm transition hover:bg-[#14532D]/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D99A1A]"
-            >
-              <FiEdit2 size={16} aria-hidden="true" />
-              প্রোফাইল আপডেট করুন
-            </button>
+            {/* Update Buttons */}
+            <div className="mt-5 flex flex-col items-center gap-2 sm:flex-row sm:justify-center md:justify-start">
+              <button
+                type="button"
+                onClick={handleModalOpen}
+                disabled={!canEdit || isFetching}
+                title={
+                  canEdit
+                    ? "প্রোফাইল আপডেট করুন"
+                    : "প্রোফাইল তথ্য লোড না হওয়া পর্যন্ত আপডেট করা যাবে না"
+                }
+                className="hind-siliguri-medium inline-flex items-center justify-center gap-2 rounded-xl bg-[#14532D] px-6 py-2.5 text-white shadow-sm transition hover:bg-[#14532D]/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D99A1A]"
+              >
+                <FiEdit2 size={16} aria-hidden="true" />
+                প্রোফাইল আপডেট করুন
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsPasswordModalOpen(true)}
+                title="পাসওয়ার্ড পরিবর্তন করুন"
+                className="hind-siliguri-medium inline-flex items-center justify-center gap-2 rounded-xl border border-[#14532D]/15 bg-white px-6 py-2.5 text-[#14532D] shadow-sm transition hover:bg-[#FAF6EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D99A1A]"
+              >
+                <FiLock size={15} aria-hidden="true" />
+                পাসওয়ার্ড পরিবর্তন করুন
+              </button>
+            </div>
             {!canEdit && (
               <p className="mt-2 text-xs text-[#14532D]/50">
                 প্রোফাইল তথ্য পাওয়া গেলে আপডেট করা যাবে।
@@ -310,6 +324,11 @@ const Profile = () => {
         onClose={handleModalClose}
         profile={profile}
         refetch={handleProfileRefresh}
+      />
+
+      <ChangePasswordModal
+        open={isPasswordModalOpen}
+        onClose={() => setIsPasswordModalOpen(false)}
       />
     </div>
   );
